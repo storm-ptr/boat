@@ -57,11 +57,11 @@ void map_view::identify(QPointF cursor, viewport vp)
 {
     clear_identify();
     watch_task(query_tasks_.run([=, lyrs = layers_](auto tok) {
-        auto hits = identify_features(
-            lyrs, cursor, vp, cache_.get(), query_limit, feature_limit, tok);
-        post(this, [this, tok, hits = std::move(hits)] mutable {
+        auto hit =
+            identify_feature(lyrs, cursor, vp, cache_.get(), query_limit, tok);
+        post(this, [this, tok, hit = std::move(hit)] mutable {
             if (!tok.stop_requested())
-                show_hits(std::move(hits));
+                show_feature(std::move(hit));
         });
     }));
 }

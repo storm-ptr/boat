@@ -131,8 +131,10 @@ void map_view::schedule_paint()
 
 void map_view::set_layers(std::vector<leaf> layers)
 {
-    clear_identify();
-    panel()->hide();
+    if (auto result = panel(); result->isHidden())
+        clear_identify();
+    else
+        result->hide();
     layers_ = std::move(layers);
     schedule_paint();
 }

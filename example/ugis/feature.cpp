@@ -43,117 +43,104 @@ auto footprint(QRectF area, double width)
         box{{area.left(), area.top()}, {area.right(), area.bottom()}}, 2, 0);
 }
 
-std::generator<feature> matching_rows(
-    db::rowset rs,
-    std::string const& name,
-    ptrdiff_t layer,
-    auto const& inv,
+std::optional<feature> find_in_layer(
+    catalog_map& cats,
+    boat::gui::caches::cache* cache,
+    int limit,
+    ptrdiff_t i,
+    leaf const& lyr,
+    auto ll,
     auto const& match,
-    auto& done,
     std::stop_token tok)
 {
-    auto idx = std::ranges::find(rs.columns, name) - rs.columns.begin();
-    if (idx == std::ssize(rs.columns))
-        co_return;
-    auto vals = db::rowset{std::move(rs.columns), {{}}};
-    for (auto& row : rs.rows) {
+    auto cat = [&] -> auto& { return get_catalog(cats, lyr.address); };
+    auto tbl = boat::gui::get_table(cache, lyr.cache_key, lyr.layer, cat);
+    auto& col = lyr.layer.column_name;
+    auto& fld = db::find(tbl.columns, col);
+    auto tf = geo::transformation(geo::make_srs_variant(fld.epsg, fld.proj4));
+    auto fwd = geo::transform(geo::forward(tf));
+    auto inv = geo::transform(geo::backward(tf));
+    auto rq = db::bbox{.layer_column = col, .limit = limit};
+    for (auto& c : tbl.columns)
+        if (!c.kind.empty())
+            rq.select_list.push_back(c.column_name);
+    auto boxes = geo::split_at_antimeridian(return_envelope<box>(ll));
+    for (auto& part : boxes) {
+        if (boxes.size() > 1)
+            ll = geo::box_interpolate(part, 2, 0);
+        auto xy = fwd(std::move(ll));
         if (tok.stop_requested())
-            co_return;
-        if (idx >= std::ssize(row) ||
-            !std::holds_alternative<boat::blob>(row[idx]) ||
-            std::ranges::contains(done, row))
+            return {};
+        if (!xy)
             continue;
-        auto geom = inv(db::get<geo::geographic::variant>(row[idx]));
-        if (!geom || !match(*geom))
+        rq.bounds = geo::cartesian_envelope(*xy);
+        auto rs = db::rowset{cat().select(tbl, rq, tok)};
+        auto idx = std::ranges::find(rs.columns, col) - rs.columns.begin();
+        if (idx == std::ssize(rs.columns))
             continue;
-        vals.rows.front() = std::move(row);
-        auto text = QString::fromStdString(boat::concat(vals)).trimmed();
-        co_yield {std::move(*geom), layer, std::move(text)};
-        done.push_back(std::move(vals.rows.front()));
-    }
-}
-
-auto read_layer(boat::gui::caches::cache* cache, int limit, std::stop_token tok)
-{
-    return [=, cats = catalog_map{}](
-               ptrdiff_t i,
-               leaf const& lyr,
-               auto ll,
-               auto match) mutable -> std::generator<feature> {
-        auto cat = [&]() -> auto& { return get_catalog(cats, lyr.address); };
-        auto tbl = boat::gui::get_table(cache, lyr.cache_key, lyr.layer, cat);
-        auto& col = lyr.layer.column_name;
-        auto& fld = db::find(tbl.columns, col);
-        auto tf =
-            geo::transformation(geo::make_srs_variant(fld.epsg, fld.proj4));
-        auto fwd = geo::transform(geo::forward(tf));
-        auto inv = geo::transform(geo::backward(tf));
-        auto done = decltype(db::rowset::rows){};
-        auto rq = db::bbox{.layer_column = col, .limit = limit};
-        for (auto& c : tbl.columns)
-            if (!c.kind.empty())
-                rq.select_list.push_back(c.column_name);
-        auto boxes = geo::split_at_antimeridian(return_envelope<box>(ll));
-        for (auto& part : boxes) {
-            if (boxes.size() > 1)
-                ll = geo::box_interpolate(part, 2, 0);
-            auto xy = fwd(std::move(ll));
+        for (auto& row : rs.rows) {
             if (tok.stop_requested())
-                co_return;
-            if (!xy)
+                return {};
+            if (idx >= std::ssize(row) ||
+                !std::holds_alternative<boat::blob>(row[idx]))
                 continue;
-            rq.bounds = geo::cartesian_envelope(*xy);
-            auto rs = cat().select(tbl, rq, tok);
-            co_yield std::ranges::elements_of(
-                matching_rows(std::move(rs), col, i, inv, match, done, tok));
+            auto geom = inv(db::get<geo::geographic::variant>(row[idx]));
+            if (!geom || !match(*geom))
+                continue;
+            rs.rows.front().swap(row);
+            rs.rows.resize(1);
+            auto text = QString::fromStdString(boat::concat(rs)).trimmed();
+            return feature{std::move(*geom), i, std::move(text)};
         }
-    };
+    }
+    return {};
 }
 
 }  // namespace
 
-std::vector<feature> identify_features(
+std::optional<feature> identify_feature(
     std::vector<leaf> const& layers,
     QPointF cursor,
     viewport const& vp,
     boat::gui::caches::cache* cache,
     int query_limit,
-    int feature_limit,
     std::stop_token tok)
 {
-    if (tok.stop_requested() || query_limit <= 0 || feature_limit <= 0)
+    if (tok.stop_requested() || query_limit <= 0)
         return {};
     auto const& [v, ext] = vp;
     auto tf = geo::transformation(geo::ortho(v.center));
     auto mat = geo::affine(ext, v.center, v.resolution, tf);
     auto fwd = geo::transform(geo::forward(tf), geo::backward(mat));
     auto inv = geo::transform(geo::forward(mat), geo::backward(tf));
-    auto read = read_layer(cache, query_limit, tok);
-    auto ret = std::vector<feature>{};
+    auto cats = catalog_map{};
     auto pixel = QRectF{cursor, QSizeF{1, 1}};
     for (auto area : {pixel, pixel.adjusted(-1, -1, 1, 1)}) {
         area &= QRect{0, 0, ext.x(), ext.y()};
         for (auto [i, lyr] : std::views::enumerate(layers))
             try {
                 if (tok.stop_requested())
-                    return ret;
+                    return {};
                 if (lyr.layer.raster)
                     continue;
                 auto ll = inv(footprint(area, lyr.pen.widthF()));
                 if (!ll)
                     continue;
-                for (auto&& hit :
-                     read(i, lyr, std::move(*ll), hit_test(area, lyr, fwd))) {
-                    ret.push_back(std::move(hit));
-                    if (std::ssize(ret) == feature_limit)
-                        return ret;
-                }
+                auto hit = find_in_layer(
+                    cats,
+                    cache,
+                    query_limit,
+                    i,
+                    lyr,
+                    std::move(*ll),
+                    hit_test(area, lyr, fwd),
+                    tok);
+                if (hit)
+                    return hit;
             }
             catch (std::exception const& e) {
                 qWarning() << "identify error:" << e.what();
             }
-        if (!ret.empty())
-            break;
     }
-    return ret;
+    return {};
 }

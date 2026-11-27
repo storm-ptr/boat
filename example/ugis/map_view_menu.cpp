@@ -50,7 +50,7 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
     auto text = coordinate_text(pos);
     if (!text.isEmpty() &&
         std::ranges::any_of(layers_, [](auto& l) { return !l.layer.raster; }))
-        menu.addAction("identify features", this, [this, pos, vp = view()] {
+        menu.addAction("identify feature", this, [this, pos, vp = view()] {
             identify(pos, vp);
         });
     menu.addAction("save map as PNG", this, [this] {

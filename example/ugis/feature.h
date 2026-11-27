@@ -5,6 +5,7 @@
 
 #include <QString>
 #include <boat/geometry/vocabulary.hpp>
+#include <optional>
 #include <stop_token>
 
 namespace boat::gui::caches {
@@ -21,13 +22,12 @@ struct feature {
     QString attributes;
 };
 
-std::vector<feature> identify_features(
+std::optional<feature> identify_feature(
     std::vector<leaf> const& layers,
     QPointF cursor,
     viewport const&,
     boat::gui::caches::cache*,
     int query_limit,
-    int feature_limit,
     std::stop_token);
 
 #endif  // FEATURE_H

@@ -1,11 +1,10 @@
 // Andrew Naplavkov
 
-#include <QComboBox>
+#include <QDockWidget>
 #include <QFontDatabase>
-#include <QGridLayout>
 #include <QPlainTextEdit>
 #include <QStyle>
-#include <QToolButton>
+#include <QTextDocument>
 #include <boat/gui/qt.hpp>
 #include "feature.h"
 #include "map_view.h"
@@ -19,35 +18,29 @@ static auto magenta(auto style)
     return style;
 }
 
-struct map_view::selection : QWidget {
-    using QWidget::QWidget;
-    QComboBox objects;
+struct map_view::selection : QDockWidget {
+    using QDockWidget::QDockWidget;
     QPlainTextEdit fields;
-    std::vector<feature> hits;
+    std::optional<feature> hit;
 };
 
 void map_view::init_panel()
 {
     panel_ = new selection{this};
-    auto& objects = panel_->objects;
-    panel_->fields.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    panel_->fields.setReadOnly(true);
-    auto close = new QToolButton{panel_};
-    close->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
-    auto layout = new QGridLayout{panel_};
-    layout->addWidget(&objects, 0, 0);
-    layout->addWidget(close, 0, 1);
-    layout->addWidget(&panel_->fields, 1, 0, 1, 2);
-    connect(close, &QToolButton::clicked, this, [this] {
-        clear_identify();
-        panel_->hide();
-    });
-    connect(&objects, &QComboBox::currentIndexChanged, this, [this](int row) {
-        if (row >= 0)
-            panel_->fields.setPlainText(panel_->hits[row].attributes);
-        update();
-    });
+    panel_->setFeatures(QDockWidget::DockWidgetClosable);
+    auto& fields = panel_->fields;
+    fields.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    fields.setReadOnly(true);
+    fields.setFrameStyle(QFrame::NoFrame);
+    fields.document()->setDocumentMargin(0);
+    fields.setLineWrapMode(QPlainTextEdit::NoWrap);
+    panel_->setWidget(&fields);
     panel_->hide();
+    connect(
+        panel_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+            if (!visible && panel_->isHidden())
+                clear_identify();
+        });
 }
 
 QWidget* map_view::panel() const
@@ -58,37 +51,42 @@ QWidget* map_view::panel() const
 void map_view::clear_identify()
 {
     query_tasks_.request_stop();
-    panel_->objects.clear();
-    panel_->hits.clear();
+    panel_->hit.reset();
+    panel_->setWindowTitle({});
     panel_->fields.clear();
+    update();
 }
 
-void map_view::show_hits(std::vector<feature> hits)
+void map_view::show_feature(std::optional<feature> hit)
 {
-    auto& objects = panel_->objects;
-    panel_->hits = std::move(hits);
-    for (auto& hit : panel_->hits)
-        objects.addItem(tr("%1. %2")
-                            .arg(objects.count() + 1)
-                            .arg(to_string(layers_[hit.layer].layer)));
-    if (panel_->hits.empty())
-        panel_->fields.setPlainText("no features found");
+    panel_->hit = std::move(hit);
+    auto& selected = panel_->hit;
+    panel_->setWindowTitle(
+        selected ? to_string(layers_[selected->layer].layer)
+                 : "identify feature");
+    auto& fields = panel_->fields;
+    fields.setPlainText(selected ? selected->attributes : "no features found");
+    auto end = fields.textCursor();
+    end.movePosition(QTextCursor::End);
+    fields.setFixedHeight(
+        fields.cursorRect(end).bottom() + 2 +
+        fields.style()->pixelMetric(QStyle::PM_ScrollBarExtent));
     panel_->show();
+    update();
 }
 
 void map_view::draw_highlight(QPainter& art) const
 {
-    auto row = panel_->objects.currentIndex();
-    if (row < 0)
+    auto& hit = panel_->hit;
+    if (!hit)
         return;
-    auto& hit = panel_->hits[row];
     auto [v, ext] = view();
     auto tf = geo::transformation(geo::ortho(v.center));
     auto mat = geo::affine(ext, v.center, v.resolution, tf);
     auto fwd = geo::transform(geo::forward(tf), geo::backward(mat));
-    if (auto geom = fwd(hit.geom)) {
+    if (auto geom = fwd(hit->geom)) {
         art.setRenderHint(QPainter::Antialiasing);
-        auto& lyr = layers_[hit.layer];
+        auto& lyr = layers_[hit->layer];
         art.setBrush(magenta(lyr.brush));
         art.setPen(magenta(lyr.pen));
         boat::gui::draw_geometry(art)(*geom);

@@ -35,7 +35,6 @@ protected:
 
 private:
     static constexpr auto query_limit = 512;
-    static constexpr auto feature_limit = 10;
 
     static std::optional<boat::gui::view> bounded(boat::gui::view);
     void clear_identify();
@@ -45,7 +44,7 @@ private:
     void init_panel();
     void redraw();
     void schedule_paint();
-    void show_hits(std::vector<feature>);
+    void show_feature(std::optional<feature>);
     void update_cursor();
     void update_status(QPointF cursor);
     void watch_task(QFuture<void>);
