@@ -12,21 +12,22 @@ using point = geo::geographic::point;
 
 namespace {
 
-std::optional<point> any_lonlat(leaf const& lyr, std::stop_token tok)
+std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
 {
     if (tok.stop_requested())
         return {};
-    auto cat = make_catalog(lyr.address);
-    if (lyr.layer.raster) {
-        auto rast = cat->get_raster(lyr.layer);
+    auto& lyr = l.theme.layer;
+    auto cat = make_catalog(l.address);
+    if (lyr.raster) {
+        auto rast = cat->get_raster(lyr);
         auto crs = geo::make_srs_variant(rast.epsg, rast.proj4);
         return geo::transform(
             geo::forward(affine(rast)),
             geo::backward(geo::transformation(crs)))(
             point{rast.extent.x() * .5, rast.extent.y() * .5});
     }
-    auto tbl = cat->get_table(lyr.layer.schema_name, lyr.layer.table_name);
-    auto& col = lyr.layer.column_name;
+    auto tbl = cat->get_table(lyr.schema_name, lyr.table_name);
+    auto& col = lyr.column_name;
     auto it =
         std::ranges::find(tbl.columns, col, &boat::db::column::column_name);
     if (it == tbl.columns.end() || tok.stop_requested())
@@ -56,9 +57,9 @@ std::optional<point> any_lonlat(leaf const& lyr, std::stop_token tok)
 void map_view::identify(QPointF cursor, viewport vp)
 {
     clear_identify();
-    watch_task(query_tasks_.run([=, lyrs = layers_](auto tok) {
-        auto hit =
-            identify_feature(lyrs, cursor, vp, cache_.get(), query_limit, tok);
+    watch_task(query_tasks_.run([=, leaves = leaves_](auto tok) {
+        auto hit = identify_feature(
+            leaves, cursor, vp, cache_.get(), query_limit, tok);
         post(this, [this, tok, hit = std::move(hit)] mutable {
             if (!tok.stop_requested())
                 show_feature(std::move(hit));
@@ -66,12 +67,12 @@ void map_view::identify(QPointF cursor, viewport vp)
     }));
 }
 
-void map_view::locate(leaf lyr)
+void map_view::locate(leaf l)
 {
     query_tasks_.request_stop();
-    watch_task(query_tasks_.run([=, lyr = std::move(lyr)](auto tok) {
+    watch_task(query_tasks_.run([=, l = std::move(l)](auto tok) {
         try {
-            post(this, [=, mid = any_lonlat(lyr, tok)] {
+            post(this, [=, mid = any_lonlat(l, tok)] {
                 if (tok.stop_requested() || !mid)
                     return;
                 map_ = bounded({*mid, map_.resolution}).value_or(map_);
@@ -89,7 +90,7 @@ void map_view::redraw()
     auto [view, ext] = this->view();
     if (ext.x() <= 0 || ext.y() <= 0)
         return;
-    watch_task(render_tasks_.run([=, lyrs = layers_](auto tok) {
+    watch_task(render_tasks_.run([=, leaves = leaves_](auto tok) {
         if (tok.stop_requested())
             return;
         auto cats = catalog_map{};
@@ -107,17 +108,17 @@ void map_view::redraw()
         art.setRenderHint(QPainter::Antialiasing);
         art.setCompositionMode(QPainter::CompositionMode_Darken);
         auto drw = boat::gui::draw_variant(std::execution::seq, art, mat, crs);
-        for (auto& l : lyrs)
+        for (auto& l : leaves)
             try {
                 if (tok.stop_requested())
                     return;
                 query.cache_key = l.cache_key;
-                query.layer = l.layer;
+                query.layer = l.theme.layer;
                 query.catalog = [&]() -> auto& {
                     return get_catalog(cats, l.address);
                 };
-                art.setPen(l.pen);
-                art.setBrush(l.brush);
+                art.setPen(l.pen());
+                art.setBrush(l.brush());
                 for (auto var : fetch(query)) {
                     if (tok.stop_requested())
                         return;

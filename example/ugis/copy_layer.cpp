@@ -2,21 +2,20 @@
 
 #include <QDebug>
 #include <boat/db/catalog.hpp>
-#include <boat/gui/caches/cache.hpp>
 #include "copy_layer.h"
 #include "db.h"
 #include "tree.h"
 
 void copy_raster(
-    leaf const& src,
+    leaf const& l,
     char const* dst,
     char const* drv,
     std::stop_token tok)
 {
     if (tok.stop_requested())
         return;
-    auto cat1 = make_catalog(src.address);
-    auto rast1 = cat1->get_raster(src.layer);
+    auto cat1 = make_catalog(l.address);
+    auto rast1 = cat1->get_raster(l.theme.layer);
     if (tok.stop_requested())
         return;
     auto cat2 = make_gdal_catalog(dst, drv, &rast1);
@@ -40,31 +39,31 @@ void copy_raster(
 }
 
 leaf copy_vector(
-    leaf const& src,
+    leaf l,
     char const* dst,
     char const* drv,
     char const* name,
     std::stop_token tok)
 {
-    auto ret = src;
-    ret.address = dst;
-    ret.cache_key = boat::gui::caches::next_key();
+    auto address = std::exchange(l.address, dst);
+    l.cache_key = boat::gui::caches::next_key();
     if (tok.stop_requested())
-        return ret;
-    auto cat1 = make_catalog(src.address);
-    auto tbl1 = cat1->get_table(src.layer.schema_name, src.layer.table_name);
+        return l;
+    auto cat1 = make_catalog(address);
+    auto& lyr = l.theme.layer;
+    auto tbl1 = cat1->get_table(lyr.schema_name, lyr.table_name);
     if (tok.stop_requested())
-        return ret;
+        return l;
     auto cat2 = drv ? make_gdal_catalog(dst, drv) : make_catalog(dst, true);
     auto tbl2 = tbl1;
     tbl2.schema_name.clear();
     tbl2.table_name = name;
     tbl2 = cat2->create(tbl2);
-    ret.layer.schema_name = tbl2.schema_name;
-    ret.layer.table_name = tbl2.table_name;
+    lyr.schema_name = tbl2.schema_name;
+    lyr.table_name = tbl2.table_name;
     cat2->set_autocommit(false);
     qInfo() << "copying rows";
-    for (size_t done{};;) {
+    for (auto done = size_t{};;) {
         auto rs = cat1->select(
             tbl1, boat::db::page{.offset = done, .limit = 20'000}, tok);
         if (rs.empty() || tok.stop_requested())
@@ -79,5 +78,5 @@ leaf copy_vector(
     cat2->set_autocommit(true);
     if (!tok.stop_requested())
         qInfo() << "copied all rows";
-    return ret;
+    return l;
 }

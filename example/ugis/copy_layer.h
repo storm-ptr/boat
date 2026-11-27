@@ -8,13 +8,13 @@
 struct leaf;
 
 void copy_raster(
-    leaf const& src,
+    leaf const&,
     char const* dst,
     char const* drv,
     std::stop_token);
 
 leaf copy_vector(
-    leaf const& src,
+    leaf,
     char const* dst,
     char const* drv,
     char const* name,

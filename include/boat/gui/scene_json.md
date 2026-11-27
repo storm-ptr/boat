@@ -2,7 +2,7 @@
 
 `scene_json.hpp` provides `read_scene_json(text)` and `write_scene_json(scene)`.
 Both throw on invalid data; writing omits default values.
-The C++ members `view` and `db` are flattened into their containing JSON objects.
+JSON stores the fields of `scene::view`, `source::db` and `theme::layer` inline.
 
 | Object | Field | Default / requirement |
 | --- | --- | --- |
@@ -11,18 +11,18 @@ The C++ members `view` and `db` are flattened into their containing JSON objects
 | Scene | `resolution` | Metres per pixel; `9783.94` |
 | Source | `address` | Required, nonempty |
 | Source | `source_name` | Empty string |
-| Source | `children` | Empty ordered array of layers and sources |
-| Layer | `table_name`, `column_name` | Required, nonempty |
-| Layer | `schema_name` | Empty string |
-| Layer | `raster`, `hidden` | `false` |
-| Layer | `color`, `width` | `#000000`, `1` pixel |
-| Layer | `fill` | No fill |
+| Source | `children` | Empty ordered array of themes and sources |
+| Theme | `table_name`, `column_name` | Required, nonempty |
+| Theme | `schema_name` | Empty string |
+| Theme | `raster`, `hidden` | `false` |
+| Theme | `color`, `width` | `#000000`, `1` pixel |
+| Theme | `fill` | No fill |
 
 Coordinates and resolution must be finite; resolution must be positive.
 Colors are `#RRGGBB` or `#AARRGGBB` (alpha first); width `0` keeps the cosmetic
 pen. Width must be finite and nonnegative.
 
-A child with `address` is a source; each layer uses its immediate parent's
+A child with `address` is a source; each theme uses its immediate parent's
 address. Sources may nest up to 32 levels.
 
 Known fields do not accept `null`. Unknown fields are ignored and lost on

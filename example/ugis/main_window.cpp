@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include <QCoreApplication>
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -21,13 +22,12 @@ void message_handler(
     QMessageLogContext const& ctx,
     QString const& msg)
 {
-    if (!log_ptr)
-        return;
-    auto fmt = qFormatLogMessage(type, ctx, msg);
-    post(log_ptr, [fmt] {
-        if (log_ptr)
-            log_ptr->appendPlainText(fmt);
-    });
+    post(
+        QCoreApplication::instance(),
+        [fmt = qFormatLogMessage(type, ctx, msg)] {
+            if (log_ptr)
+                log_ptr->appendPlainText(fmt);
+        });
 }
 
 }  // namespace
@@ -39,7 +39,6 @@ main_window::main_window(QString const& scene_path)
     auto width = qRound(height * std::numbers::phi);
     resize(width, height);
 
-    auto tree = new tree_view{this};
     auto log = new QPlainTextEdit{this};
     log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     log->setReadOnly(true);
@@ -58,6 +57,16 @@ main_window::main_window(QString const& scene_path)
     tabs->addTab(page, "map");
     tabs->addTab(log, "log");
 
+    auto open_sql = [tabs](auto const& source) {
+        auto view = new sql_view{source.address, tabs};
+        auto name = QString::fromStdString(source.source_name);
+        auto index = tabs->addTab(view, name);
+        tabs->setTabToolTip(index, name);
+        tabs->setCurrentIndex(index);
+        view->setFocus();
+    };
+    auto tree = new tree_view{*map, open_sql, this};
+
     auto splitter = new QSplitter{Qt::Horizontal, this};
     splitter->addWidget(tree);
     splitter->addWidget(tabs);
@@ -65,28 +74,6 @@ main_window::main_window(QString const& scene_path)
     splitter->setSizes({tree_width, width - tree_width});
     setCentralWidget(splitter);
     statusBar();  //< show status bar at startup
-
-    auto model = &tree->model();
-    auto sync = [map, model] { map->set_layers(model->checked_leaves()); };
-    sync();
-    connect(model, &QAbstractItemModel::dataChanged, map, sync);
-    connect(model, &QAbstractItemModel::rowsInserted, map, sync);
-    connect(model, &QAbstractItemModel::rowsRemoved, map, sync);
-    connect(model, &QAbstractItemModel::modelReset, map, sync);
-    tree->set_map_view(map);
-    tree->set_sql_handler([tabs](boat::db::source const& source) {
-        auto view = new sql_view{source.address, tabs};
-        auto name = QString::fromStdString(source.source_name);
-        auto index = tabs->addTab(view, name);
-        tabs->setTabToolTip(index, name);
-        view->set_close_handler([tabs, view] {
-            if (auto index = tabs->indexOf(view); index >= 0)
-                tabs->removeTab(index);
-            view->close_async();
-        });
-        tabs->setCurrentWidget(view);
-        view->setFocus();
-    });
 
     qSetMessagePattern("[%{time hh:mm:ss}] %{type}: %{message}");
     log_ptr = log;

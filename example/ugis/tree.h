@@ -3,42 +3,44 @@
 #ifndef TREE_H
 #define TREE_H
 
-#include <QBrush>
-#include <QPen>
-#include <QString>
+#include <QtGui/qwindowdefs.h>
+#include <boat/gui/caches/cache.hpp>
 #include <boat/gui/scene.hpp>
-#include <memory>
 
 enum class branch_state { blank, fetching, ready };
 
 struct branch {
     boat::db::source source;
-    branch_state state = {};
+    branch_state state{};
 };
 
 struct leaf {
+    boat::gui::theme theme;
     std::string address;
-    boat::db::layer layer;
-    QPen pen;
-    QBrush brush;
-    Qt::CheckState state = Qt::Unchecked;
-    size_t cache_key = 0;
+    size_t cache_key = boat::gui::caches::next_key();
+
+    QString name() const;
+    QPen pen() const;
+    QBrush brush() const;
 };
+
+struct tree;
+using tree_ptr = std::unique_ptr<tree>;
+using tree_ptrs = std::vector<tree_ptr>;
 
 struct tree {
     std::variant<branch, leaf> data;
-    tree* parent = nullptr;
-    std::vector<std::unique_ptr<tree>> children;
+    tree* parent{};
+    tree_ptrs children;
 };
 
 boat::db::source named_source(
     boat::db::source,
     std::string fallback = "source");
-std::unique_ptr<tree> from_scene(boat::gui::scene const&);
+
+tree_ptr from_scene(boat::gui::scene const&);
 boat::gui::scene to_scene(tree const&);
 boat::gui::scene read_scene(QString const& path);
 bool write_scene(QString const& path, boat::gui::scene const&);
-QString to_string(tree*);
-QString to_string(boat::db::layer const&);
 
 #endif  // TREE_H

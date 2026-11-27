@@ -1,37 +1,25 @@
 // Andrew Naplavkov
 
 #include <QDir>
-#include <QFile>
-#include <QFileInfo>
+#include <QPen>
 #include <QSaveFile>
 #include <boat/detail/string.hpp>
 #include <boat/detail/uri.hpp>
-#include <boat/gui/caches/cache.hpp>
 #include <boat/gui/scene_json.hpp>
 #include "tree.h"
 
 namespace {
 
-std::unique_ptr<tree> from_source(boat::gui::source const& in, tree* parent)
+tree_ptr from_source(boat::gui::source const& in, tree* parent)
 {
-    auto ret = std::make_unique<tree>(branch{
-        .source = named_source(in.db),
-        .state =
-            in.children.empty() ? branch_state::blank : branch_state::ready});
-    ret->parent = parent;
+    auto state =
+        in.children.empty() ? branch_state::blank : branch_state::ready;
+    auto ret =
+        std::make_unique<tree>(branch{named_source(in.db), state}, parent);
     for (auto const& child : in.children)
-        if (auto l = std::get_if<boat::gui::layer>(&child)) {
-            auto ptr = std::make_unique<tree>(leaf{
-                .address = in.db.address,
-                .layer = l->db,
-                .pen = QPen{QColor::fromRgba(l->color), l->width},
-                .brush =
-                    l->fill ? QBrush{QColor::fromRgba(*l->fill)} : QBrush{},
-                .state = l->hidden ? Qt::Unchecked : Qt::Checked,
-                .cache_key = boat::gui::caches::next_key()});
-            ptr->parent = ret.get();
-            ret->children.push_back(std::move(ptr));
-        }
+        if (auto thm = std::get_if<boat::gui::theme>(&child))
+            ret->children.push_back(
+                std::make_unique<tree>(leaf{*thm, in.db.address}, ret.get()));
         else
             ret->children.push_back(
                 from_source(std::get<boat::gui::source>(child), ret.get()));
@@ -43,14 +31,7 @@ boat::gui::source to_source(tree const& in)
     auto ret = boat::gui::source{std::get<branch>(in.data).source};
     for (auto const& child : in.children)
         if (auto l = std::get_if<leaf>(&child->data))
-            ret.children.emplace_back(boat::gui::layer{
-                .db = l->layer,
-                .color = l->pen.color().rgba(),
-                .width = l->pen.widthF(),
-                .fill = l->brush.style() == Qt::NoBrush
-                            ? std::nullopt
-                            : std::optional<uint32_t>{l->brush.color().rgba()},
-                .hidden = l->state != Qt::Checked});
+            ret.children.emplace_back(l->theme);
         else
             ret.children.emplace_back(to_source(*child));
     return ret;
@@ -58,11 +39,32 @@ boat::gui::source to_source(tree const& in)
 
 }  // namespace
 
+QString leaf::name() const
+{
+    auto& lyr = theme.layer;
+    return QString::fromStdString(boat::concat(
+        lyr.schema_name,
+        lyr.schema_name.empty() ? "" : ".",
+        lyr.table_name,
+        ".",
+        lyr.column_name));
+}
+
+QPen leaf::pen() const
+{
+    return {QColor::fromRgba(theme.color), theme.width};
+}
+
+QBrush leaf::brush() const
+{
+    return theme.fill ? QBrush{QColor::fromRgba(*theme.fill)} : QBrush{};
+}
+
 boat::db::source named_source(boat::db::source source, std::string fallback)
 {
     if (!QString::fromStdString(source.source_name).trimmed().isEmpty())
         return source;
-    auto file = QFileInfo(QString::fromStdString(source.address));
+    auto file = QFileInfo{QString::fromStdString(source.address)};
     if (file.isFile() || file.isDir()) {
         auto name = file.fileName();
         source.source_name =
@@ -81,7 +83,7 @@ boat::db::source named_source(boat::db::source source, std::string fallback)
     return source;
 }
 
-std::unique_ptr<tree> from_scene(boat::gui::scene const& in)
+tree_ptr from_scene(boat::gui::scene const& in)
 {
     auto ret = std::make_unique<tree>(branch{.state = branch_state::ready});
     for (auto const& source : in.sources)
@@ -117,24 +119,4 @@ try {
 }
 catch (std::exception const&) {
     return false;
-}
-
-QString to_string(boat::db::layer const& l)
-{
-    return QString::fromStdString(boat::concat(
-        l.schema_name,
-        l.schema_name.empty() ? "" : ".",
-        l.table_name,
-        ".",
-        l.column_name));
-}
-
-QString to_string(tree* ptr)
-{
-    auto vis = boat::overloaded{
-        [](branch const& v) {
-            return QString::fromStdString(v.source.source_name);
-        },
-        [](leaf const& v) { return to_string(v.layer); }};
-    return std::visit(vis, ptr->data);
 }

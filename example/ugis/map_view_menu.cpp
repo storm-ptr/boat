@@ -7,8 +7,6 @@
 #include <QGuiApplication>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPixmap>
-#include <array>
 #include <boat/gdal/dataset.hpp>
 #include <boat/geometry/raster.hpp>
 #include "formats.h"
@@ -48,8 +46,9 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
     auto menu = QMenu{this};
     auto pos = event->pos();
     auto text = coordinate_text(pos);
-    if (!text.isEmpty() &&
-        std::ranges::any_of(layers_, [](auto& l) { return !l.layer.raster; }))
+    if (!text.isEmpty() && std::ranges::any_of(leaves_, [](auto& l) {
+            return !l.theme.layer.raster;
+        }))
         menu.addAction("identify feature", this, [this, pos, vp = view()] {
             identify(pos, vp);
         });

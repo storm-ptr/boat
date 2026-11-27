@@ -1,4 +1,5 @@
 QT = concurrent core gui widgets
+QT.core.CONFIG -= moc
 CONFIG += c++latest warn_off
 DEFINES += QT_NO_KEYWORDS
 SOURCES = *.cpp

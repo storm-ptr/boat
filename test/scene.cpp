@@ -39,16 +39,16 @@ BOOST_AUTO_TEST_CASE(scene_roundtrip)
     })");
     auto& children = scene.sources[0].children;
     BOOST_REQUIRE(children.size() == 3);
-    auto& roads = std::get<gui::layer>(children[0]);
-    BOOST_TEST(roads.db.schema_name.empty());
-    BOOST_TEST(!roads.db.raster);
+    auto& roads = std::get<gui::theme>(children[0]);
+    BOOST_TEST(roads.layer.schema_name.empty());
+    BOOST_TEST(!roads.layer.raster);
     BOOST_TEST(!roads.hidden);
     BOOST_TEST(roads.color == 0xff000000);
     BOOST_TEST(roads.width == 1);
     BOOST_TEST(!roads.fill.has_value());
     auto& nested = std::get<gui::source>(children[1]);
-    BOOST_TEST(std::get<gui::layer>(nested.children[0]).db.raster);
-    auto& land = std::get<gui::layer>(children[2]);
+    BOOST_TEST(std::get<gui::theme>(nested.children[0]).layer.raster);
+    auto& land = std::get<gui::theme>(children[2]);
     BOOST_TEST(land.color == 0x80123456);
     BOOST_TEST(*land.fill == 0xffabcdef);
     auto text = gui::write_scene_json(scene);
@@ -159,15 +159,15 @@ BOOST_AUTO_TEST_CASE(scene_invalid_output)
 {
     auto scene = gui::read_scene_json(R"({"sources":[{"address":"data.gpkg",
         "children":[{"table_name":"roads","column_name":"geom"}]}]})");
-    auto& layer = std::get<gui::layer>(scene.sources[0].children[0]);
+    auto& thm = std::get<gui::theme>(scene.sources[0].children[0]);
     for (double width :
          {-1.,
           std::numeric_limits<double>::infinity(),
           std::numeric_limits<double>::quiet_NaN()}) {
-        layer.width = width;
+        thm.width = width;
         BOOST_CHECK_THROW(gui::write_scene_json(scene), std::runtime_error);
     }
-    layer.width = 1;
+    thm.width = 1;
     for (double resolution :
          {0.,
           -1.,
@@ -178,8 +178,8 @@ BOOST_AUTO_TEST_CASE(scene_invalid_output)
     }
     scene.view.resolution = gui::view{}.resolution;
     for (auto name :
-         {&layer.db.table_name,
-          &layer.db.column_name,
+         {&thm.layer.table_name,
+          &thm.layer.column_name,
           &scene.sources[0].db.address}) {
         auto saved = std::exchange(*name, "");
         BOOST_CHECK_THROW(gui::write_scene_json(scene), std::runtime_error);

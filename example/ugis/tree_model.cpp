@@ -3,8 +3,7 @@
 #include "tree_model.h"
 
 tree_model::tree_model(QObject* parent)
-    : QAbstractItemModel(parent)
-    , root_(std::make_unique<tree>(branch{.state = branch_state::ready}))
+    : QAbstractItemModel(parent), root_(from_scene({}))
 {
 }
 
@@ -15,37 +14,11 @@ tree* tree_model::to_tree(QModelIndex const& idx) const
     return root_.get();
 }
 
-branch* tree_model::to_branch(QModelIndex const& idx) const
-{
-    return std::get_if<branch>(&to_tree(idx)->data);
-}
-
-leaf* tree_model::to_leaf(QModelIndex const& idx) const
-{
-    return std::get_if<leaf>(&to_tree(idx)->data);
-}
-
-std::optional<leaf> tree_model::get_leaf(QModelIndex const& idx) const
-{
-    if (auto l = to_leaf(idx))
-        return *l;
-    return {};
-}
-
-std::optional<boat::db::source> tree_model::get_source(
-    QModelIndex const& idx) const
-{
-    if (is_branch(idx))
-        return to_branch(idx)->source;
-    return {};
-}
-
 std::vector<leaf> tree_model::checked_leaves() const
 {
     auto ret = std::vector<leaf>{};
     auto collect = [&](this auto&& self, tree const& node) -> void {
-        if (auto l = std::get_if<leaf>(&node.data);
-            l && l->state == Qt::Checked)
+        if (auto l = std::get_if<leaf>(&node.data); l && !l->theme.hidden)
             ret.push_back(*l);
         for (auto& ch : node.children)
             self(*ch);
@@ -54,38 +27,34 @@ std::vector<leaf> tree_model::checked_leaves() const
     return ret;
 }
 
-bool tree_model::is_branch(QModelIndex const& idx) const
-{
-    return to_branch(idx) && to_tree(idx) != root_.get();
-}
-
 bool tree_model::is_mounted(QModelIndex const& idx) const
 {
-    return idx.isValid() && to_tree(idx)->parent == root_.get();
+    return to_tree(idx)->parent == root_.get();
 }
 
 bool tree_model::can_paste_to(QModelIndex const& idx) const
 {
-    return clipboard_ && is_branch(idx);
+    return clipboard_ && item<branch>(idx);
 }
 
 QString tree_model::clipboard_name() const
 {
-    return clipboard_ ? QString::fromStdString(clipboard_->layer.table_name)
-                      : QString{};
+    return clipboard_
+               ? QString::fromStdString(clipboard_->theme.layer.table_name)
+               : QString{};
 }
 
 bool tree_model::can_refresh(QModelIndex const& idx) const
 {
-    return is_branch(idx) && to_branch(idx)->state != branch_state::fetching;
+    auto b = item<branch>(idx);
+    return b && b->state != branch_state::fetching;
 }
 
 void tree_model::mount(boat::db::source const& val)
 {
-    auto& children = root_->children;
-    auto row = rowCount({});
+    auto row = rowCount();
     beginInsertRows({}, row, row);
-    children.push_back(
+    root_->children.push_back(
         std::make_unique<tree>(branch{named_source(val)}, root_.get()));
     endInsertRows();
 }
@@ -100,8 +69,8 @@ void tree_model::refresh(QModelIndex const& idx)
 {
     if (!can_refresh(idx))
         return;
-    to_branch(idx)->state = branch_state::blank;
-    if (int count = rowCount(idx))
+    item<branch>(idx)->state = branch_state::blank;
+    if (auto count = rowCount(idx))
         removeRows(0, count, idx);
     else
         Q_EMIT dataChanged(idx, idx);
@@ -117,13 +86,18 @@ void tree_model::set_scene(boat::gui::scene const& scene)
 
 QVariant tree_model::data(QModelIndex const& idx, int role) const
 {
+    if (!idx.isValid())
+        return {};
     switch (role) {
         case Qt::DisplayRole:
         case Qt::EditRole:
-            return to_string(to_tree(idx));
+            if (auto l = item<leaf>(idx))
+                return l->name();
+            return QString::fromStdString(
+                item<branch>(idx)->source.source_name);
         case Qt::CheckStateRole:
-            if (auto l = to_leaf(idx))
-                return l->state;
+            if (auto l = item<leaf>(idx))
+                return l->theme.hidden ? Qt::Unchecked : Qt::Checked;
             break;
     }
     return {};
@@ -131,37 +105,35 @@ QVariant tree_model::data(QModelIndex const& idx, int role) const
 
 bool tree_model::hasChildren(QModelIndex const& parent) const
 {
-    return !!to_branch(parent);
+    return parent.isValid() ? item<branch>(parent) != nullptr : rowCount() > 0;
 }
 
 bool tree_model::canFetchMore(QModelIndex const& parent) const
 {
-    auto b = to_branch(parent);
+    auto b = item<branch>(parent);
     return b && b->state == branch_state::blank;
 }
 
 Qt::ItemFlags tree_model::flags(QModelIndex const& idx) const
 {
-    auto ret = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-    if (to_leaf(idx))
+    auto ret = QAbstractItemModel::flags(idx);
+    if (item<leaf>(idx))
         ret |= Qt::ItemIsUserCheckable;
-    if (is_branch(idx))
+    if (item<branch>(idx))
         ret |= Qt::ItemIsEditable;
     return ret;
 }
 
-QModelIndex tree_model::index(int row, int, QModelIndex const& parent) const
+QModelIndex tree_model::index(int row, int column, QModelIndex const& parent)
+    const
 {
-    auto ptr = to_tree(parent);
-    if (row < 0 || row >= rowCount(parent))
+    if (!hasIndex(row, column, parent))
         return {};
-    return createIndex(row, 0, ptr->children[row].get());
+    return createIndex(row, column, to_tree(parent)->children[row].get());
 }
 
 QModelIndex tree_model::parent(QModelIndex const& idx) const
 {
-    if (!idx.isValid())
-        return {};
     auto ptr = to_tree(idx)->parent;
     if (!ptr || ptr == root_.get())
         return {};
@@ -181,22 +153,26 @@ bool tree_model::setData(
     QVariant const& value,
     int role)
 {
-    if (role == Qt::EditRole && is_branch(idx)) {
+    if (auto b = item<branch>(idx); b && role == Qt::EditRole) {
         auto name = value.toString().trimmed();
         if (name.isEmpty())
             return false;
-        to_branch(idx)->source.source_name = name.toStdString();
+        b->source.source_name = name.toStdString();
         Q_EMIT dataChanged(idx, idx, {Qt::DisplayRole, Qt::EditRole});
         return true;
     }
-    if (role != Qt::CheckStateRole)
+    auto l = item<leaf>(idx);
+    if (role != Qt::CheckStateRole || !l)
         return false;
-    if (auto l = to_leaf(idx)) {
-        l->state = l->state == Qt::Checked ? Qt::Unchecked : Qt::Checked;
-        Q_EMIT dataChanged(idx, idx);
-        return true;
+    auto ok = false;
+    auto state = value.toInt(&ok);
+    if (!ok || (state != Qt::Checked && state != Qt::Unchecked))
+        return false;
+    if (auto hidden = state == Qt::Unchecked; l->theme.hidden != hidden) {
+        l->theme.hidden = hidden;
+        Q_EMIT dataChanged(idx, idx, {role});
     }
-    return false;
+    return true;
 }
 
 bool tree_model::removeRows(int position, int rows, QModelIndex const& parent)
@@ -215,60 +191,49 @@ bool tree_model::removeRows(int position, int rows, QModelIndex const& parent)
 
 void tree_model::copy_layer(QModelIndex const& idx)
 {
-    if (auto l = to_leaf(idx); l && !l->layer.raster)
+    if (auto l = item<leaf>(idx); l && !l->theme.layer.raster)
         clipboard_ = *l;
 }
 
-void tree_model::on_pasted(QPersistentModelIndex per, leaf const& lyr)
+void tree_model::on_pasted(QPersistentModelIndex per, leaf const& l)
 {
-    if (!per.isValid())
-        return;
-    if (auto b = to_branch(per); !b || b->state != branch_state::ready)
+    if (auto b = item<branch>(per); !b || b->state != branch_state::ready)
         return;
     auto ptr = to_tree(per);
-    for (auto& ch : ptr->children)
-        if (auto l = std::get_if<leaf>(&ch->data); l && l->layer == lyr.layer)
-            return;
+    auto matches = [&lyr = l.theme.layer](auto const& child) {
+        auto l = std::get_if<leaf>(&child->data);
+        return l && l->theme.layer == lyr;
+    };
+    if (std::ranges::any_of(ptr->children, matches))
+        return;
     auto row = rowCount(per);
     beginInsertRows(per, row, row);
-    ptr->children.push_back(std::make_unique<tree>(lyr, ptr));
+    ptr->children.push_back(std::make_unique<tree>(l, ptr));
     endInsertRows();
 }
 
-void tree_model::on_fetch_canceled(QPersistentModelIndex per)
-{
-    if (!per.isValid())
-        return;
-    if (auto b = to_branch(per); b && b->state == branch_state::fetching) {
-        b->state = branch_state::blank;
-        Q_EMIT dataChanged(per, per);
-    }
-}
-
-void tree_model::on_fetched(
+void tree_model::finish_fetch(
     QPersistentModelIndex per,
-    std::vector<std::unique_ptr<tree>> children)
+    std::optional<tree_ptrs> children)
 {
-    if (!per.isValid())
-        return;
-    auto b = to_branch(per);
+    auto b = item<branch>(per);
     if (!b || b->state != branch_state::fetching)
         return;
-    b->state = branch_state::ready;
-    if (int count = static_cast<int>(children.size())) {
-        auto ptr = to_tree(per);
-        for (auto& ch : children)
-            ch->parent = ptr;
-        beginInsertRows(per, 0, count - 1);
-        ptr->children = std::move(children);
-        endInsertRows();
-    }
-    else
+    b->state = children ? branch_state::ready : branch_state::blank;
+    if (!children || children->empty()) {
         Q_EMIT dataChanged(per, per);
+        return;
+    }
+    auto ptr = to_tree(per);
+    for (auto& ch : *children)
+        ch->parent = ptr;
+    beginInsertRows(per, 0, static_cast<int>(children->size()) - 1);
+    ptr->children = std::move(*children);
+    endInsertRows();
 }
 
 void tree_model::request_stop()
 {
     tasks_.request_stop();
-    qInfo() << "stop requested";
+    qInfo("stop requested");
 }

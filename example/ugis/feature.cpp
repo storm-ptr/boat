@@ -15,24 +15,25 @@ using box = geo::geographic::box;
 
 namespace {
 
-auto hit_test(QRectF area, leaf const& lyr, auto const& fwd)
+auto hit_test(QRectF area, leaf const& l, auto const& fwd)
 {
     auto empty = QImage{area.size().toSize(), QImage::Format_Alpha8};
     empty.fill(0);
-    return [&, area, empty](auto const& ll) {
-        auto xy = fwd(ll);
-        if (!xy)
-            return false;
-        auto mask = empty;
-        auto art = QPainter{&mask};
-        art.setRenderHint(QPainter::Antialiasing);
-        art.translate(-area.topLeft());
-        art.setPen(lyr.pen);
-        art.setBrush(lyr.brush);
-        boat::gui::draw_geometry(art)(*xy);
-        art.end();
-        return mask != empty;
-    };
+    return
+        [&fwd, area, empty, pen = l.pen(), brush = l.brush()](auto const& ll) {
+            auto xy = fwd(ll);
+            if (!xy)
+                return false;
+            auto mask = empty;
+            auto art = QPainter{&mask};
+            art.setRenderHint(QPainter::Antialiasing);
+            art.translate(-area.topLeft());
+            art.setPen(pen);
+            art.setBrush(brush);
+            boat::gui::draw_geometry(art)(*xy);
+            art.end();
+            return mask != empty;
+        };
 }
 
 auto footprint(QRectF area, double width)
@@ -43,19 +44,19 @@ auto footprint(QRectF area, double width)
         box{{area.left(), area.top()}, {area.right(), area.bottom()}}, 2, 0);
 }
 
-std::optional<feature> find_in_layer(
+std::optional<feature> find_in_leaf(
     catalog_map& cats,
     boat::gui::caches::cache* cache,
     int limit,
     ptrdiff_t i,
-    leaf const& lyr,
+    leaf const& l,
     auto ll,
     auto const& match,
     std::stop_token tok)
 {
-    auto cat = [&] -> auto& { return get_catalog(cats, lyr.address); };
-    auto tbl = boat::gui::get_table(cache, lyr.cache_key, lyr.layer, cat);
-    auto& col = lyr.layer.column_name;
+    auto cat = [&] -> auto& { return get_catalog(cats, l.address); };
+    auto tbl = boat::gui::get_table(cache, l.cache_key, l.theme.layer, cat);
+    auto& col = l.theme.layer.column_name;
     auto& fld = db::find(tbl.columns, col);
     auto tf = geo::transformation(geo::make_srs_variant(fld.epsg, fld.proj4));
     auto fwd = geo::transform(geo::forward(tf));
@@ -99,7 +100,7 @@ std::optional<feature> find_in_layer(
 }  // namespace
 
 std::optional<feature> identify_feature(
-    std::vector<leaf> const& layers,
+    std::vector<leaf> const& leaves,
     QPointF cursor,
     viewport const& vp,
     boat::gui::caches::cache* cache,
@@ -117,26 +118,26 @@ std::optional<feature> identify_feature(
     auto pixel = QRectF{cursor, QSizeF{1, 1}};
     for (auto area : {pixel, pixel.adjusted(-1, -1, 1, 1)}) {
         area &= QRect{0, 0, ext.x(), ext.y()};
-        for (auto [i, lyr] : std::views::enumerate(layers))
+        for (auto [i, l] : std::views::enumerate(leaves))
             try {
                 if (tok.stop_requested())
                     return {};
-                if (lyr.layer.raster)
+                if (l.theme.layer.raster)
                     continue;
-                auto ll = inv(footprint(area, lyr.pen.widthF()));
+                auto ll = inv(footprint(area, l.theme.width));
                 if (!ll)
                     continue;
-                auto hit = find_in_layer(
+                auto ret = find_in_leaf(
                     cats,
                     cache,
                     query_limit,
                     i,
-                    lyr,
+                    l,
                     std::move(*ll),
-                    hit_test(area, lyr, fwd),
+                    hit_test(area, l, fwd),
                     tok);
-                if (hit)
-                    return hit;
+                if (ret)
+                    return ret;
             }
             catch (std::exception const& e) {
                 qWarning() << "identify error:" << e.what();

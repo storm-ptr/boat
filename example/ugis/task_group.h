@@ -3,21 +3,25 @@
 #ifndef TASK_GROUP_H
 #define TASK_GROUP_H
 
-#include <QMetaObject>
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
+#include <algorithm>
 #include <concepts>
-#include <functional>
 #include <stop_token>
 #include <utility>
 #include <vector>
 
-void post(QObject* obj, auto fn)
+template <std::invocable F>
+void post(QObject* obj, F&& fn)
 {
-    QMetaObject::invokeMethod(obj, std::move(fn), Qt::QueuedConnection);
+    QMetaObject::invokeMethod(obj, std::forward<F>(fn), Qt::QueuedConnection);
 }
 
 class task_group {
+    std::vector<QFuture<void>> futures_;
+    QThreadPool pool_;
+    std::stop_source source_;
+
 public:
     explicit task_group(int num_threads = QThread::idealThreadCount())
     {
@@ -32,15 +36,12 @@ public:
     {
         std::erase_if(futures_, [](auto& fut) { return fut.isFinished(); });
         return futures_.emplace_back(QtConcurrent::run(
-            &pool_, [tok = source_.get_token(), fn = std::forward<F>(fn)] {
-                std::invoke(fn, tok);
-            }));
+            &pool_, std::forward<F>(fn), source_.get_token()));
     }
 
-    bool busy()
+    bool busy() const
     {
-        std::erase_if(futures_, [](auto& fut) { return fut.isFinished(); });
-        return !futures_.empty();
+        return std::ranges::any_of(futures_, &QFuture<void>::isRunning);
     }
 
     void request_stop()
@@ -48,11 +49,6 @@ public:
         source_.request_stop();
         source_ = std::stop_source{};
     }
-
-private:
-    std::vector<QFuture<void>> futures_;
-    QThreadPool pool_;
-    std::stop_source source_;
 };
 
 #endif  // TASK_GROUP_H

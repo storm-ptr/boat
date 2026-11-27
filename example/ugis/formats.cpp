@@ -1,48 +1,64 @@
 // Andrew Naplavkov
 
-#include <QStringList>
-#include <algorithm>
+#include <QFileDialog>
 #include <boat/gdal/drivers.hpp>
+#include <map>
 #include "formats.h"
 
-namespace {
+using namespace boat::gdal;
+using enum driver_type;
 
-QString make_filter(std::string const& long_name, std::string const& extensions)
+static QString filter(driver const& drv)
 {
-    auto pattern = QString::fromStdString(extensions);
-    pattern.replace(' ', " *.");
-    return QString::fromStdString(long_name) + " (" +
-           (extensions.empty() ? "" : "*.") + pattern + ')';
+    return QString{"%1 (*.%2)"}.arg(
+        QString::fromStdString(drv.long_name),
+        QString::fromStdString(drv.extensions).replace(' ', " *."));
 }
 
-}  // namespace
-
-std::vector<copy_format> copy_formats(bool raster)
+QString open_file(QWidget* parent, QString const& filter)
 {
-    auto ret = std::vector<copy_format>{};
-    auto type = raster ? boat::gdal::driver_type::Raster
-                       : boat::gdal::driver_type::Vector;
-    for (auto drv : boat::gdal::drivers(type, boat::gdal::driver_op::Create))
-        ret.emplace_back(
-            make_filter(drv.long_name, drv.extensions),
-            QString::fromStdString(drv.short_name),
-            QString::fromStdString(
-                "." + drv.extensions.substr(0, drv.extensions.find(' '))));
-    std::ranges::stable_sort(ret, {}, &copy_format::filter);
-    return ret;
+    return QFileDialog::getOpenFileName(
+        parent, {}, {}, filter, nullptr, QFileDialog::DontUseNativeDialog);
+}
+
+QString save_file(
+    QWidget* parent,
+    QString const& filter,
+    QString const& path,
+    QString* selected)
+{
+    return QFileDialog::getSaveFileName(
+        parent, {}, path, filter, selected, QFileDialog::DontUseNativeDialog);
+}
+
+std::optional<layer_file> select_layer_file(QWidget* parent, bool raster)
+{
+    auto formats = std::map<QString, driver>{};
+    for (auto drv : drivers(raster ? Raster : Vector, driver_op::Create))
+        formats.try_emplace(filter(drv), std::move(drv));
+    auto filters = std::views::keys(formats) | std::ranges::to<QStringList>();
+    auto selected = QString{};
+    auto path = save_file(parent, filters.join(";;"), {}, &selected);
+    auto it = formats.find(selected);
+    if (path.isEmpty() || it == formats.end())
+        return {};
+    auto& drv = it->second;
+    auto ext = QString::fromStdString(drv.extensions).section(' ', 0, 0);
+    return layer_file{
+        ensure_extension(std::move(path), '.' + ext),
+        QString::fromStdString(drv.short_name)};
 }
 
 QString open_filter()
 {
-    auto filters = QStringList{};
-    for (auto type :
-         {boat::gdal::driver_type::Raster, boat::gdal::driver_type::Vector})
-        for (auto drv : boat::gdal::drivers(type, boat::gdal::driver_op::Open))
-            filters.push_back(make_filter(drv.long_name, drv.extensions));
-    filters.removeDuplicates();
-    filters.sort();
-    filters.push_back("All files (*.*)");
-    return filters.join(";;");
+    auto list = QStringList{};
+    for (auto type : {Raster, Vector})
+        for (auto drv : drivers(type, driver_op::Open))
+            list.append(filter(drv));
+    list.sort();
+    list.removeDuplicates();
+    list.append("All files (*.*)");
+    return list.join(";;");
 }
 
 QString ensure_extension(QString path, QString const& extension)

@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace boat::db {
 struct catalog;
@@ -24,7 +25,7 @@ std::unique_ptr<boat::db::catalog> make_catalog(
 std::unique_ptr<boat::db::catalog> make_gdal_catalog(
     char const* path,
     char const* driver,
-    boat::db::raster const* raster = nullptr);
+    boat::db::raster const* = nullptr);
 
 std::unique_ptr<boat::db::command> make_command(std::string const& address);
 

@@ -13,8 +13,8 @@ struct view {
     double resolution = 9'783.94;  ///< Metres per pixel.
 };
 
-struct layer {
-    db::layer db{};
+struct theme {
+    db::layer layer{};
     uint32_t color = 0xff000000;   ///< ARGB.
     double width = 1;              ///< Pixels; 0 selects a cosmetic pen.
     std::optional<uint32_t> fill;  ///< ARGB.
@@ -23,7 +23,7 @@ struct layer {
 
 struct source {
     db::source db;
-    std::vector<std::variant<layer, source>> children;
+    std::vector<std::variant<theme, source>> children;
 };
 
 struct scene {

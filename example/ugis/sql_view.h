@@ -9,12 +9,11 @@
 
 class QPlainTextEdit;
 class QPushButton;
+class QTabWidget;
 
 class sql_view : public QWidget {
 public:
-    explicit sql_view(std::string address, QWidget* parent = nullptr);
-    void close_async();
-    void set_close_handler(std::function<void()>);
+    sql_view(std::string address, QTabWidget*);
 
 private:
     void run();
@@ -23,7 +22,6 @@ private:
     QPlainTextEdit* query_;
     QPlainTextEdit* output_;
     QPushButton* cancel_;
-    std::function<void()> close_handler_;
     bool closing_{};
     task_group tasks_{1};
 };

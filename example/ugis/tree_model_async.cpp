@@ -3,13 +3,25 @@
 #include <QDebug>
 #include <boat/db/catalog.hpp>
 #include <boat/db/io.hpp>
-#include <boat/gui/caches/cache.hpp>
 #include <filesystem>
 #include "copy_layer.h"
 #include "db.h"
 #include "tree_model.h"
 
 namespace {
+
+tree_ptrs fetch_children(boat::db::source const& src)
+{
+    auto cat = make_catalog(src.address);
+    auto ret = tree_ptrs{};
+    for (auto& source : cat->sources())
+        ret.push_back(std::make_unique<tree>(branch{named_source(source)}));
+    for (auto& lyr : cat->layers())
+        ret.push_back(std::make_unique<tree>(
+            leaf{{.layer = lyr, .hidden = true}, src.address}));
+    qInfo() << "fetched" << ret.size() << "items from" << src.source_name;
+    return ret;
+}
 
 void run(task_group& tasks, auto fn)
 {
@@ -30,19 +42,17 @@ void tree_model::copy_layer_as(
     QString const& path,
     QString const& driver)
 {
-    auto l = to_leaf(idx);
+    auto l = item<leaf>(idx);
     if (!l)
         return;
     clipboard_.reset();
-    auto lyr = *l;
     auto adr = path.toStdString();
     auto drv = driver.toStdString();
-    run(tasks_, [=](auto tok) {
-        if (lyr.layer.raster)
-            copy_raster(lyr, adr.data(), drv.data(), tok);
+    run(tasks_, [=, this, l = *l](auto tok) {
+        if (auto& lyr = l.theme.layer; lyr.raster)
+            copy_raster(l, adr.data(), drv.data(), tok);
         else
-            copy_vector(
-                lyr, adr.data(), drv.data(), lyr.layer.table_name.data(), tok);
+            copy_vector(l, adr.data(), drv.data(), lyr.table_name.data(), tok);
         make_catalog(adr);
         post(this, [=] {
             if (tok.stop_requested())
@@ -57,41 +67,41 @@ void tree_model::copy_layer_as(
 
 void tree_model::describe(QModelIndex const& idx)
 {
-    if (auto b = to_branch(idx); b && to_tree(idx) != root_.get()) {
+    if (auto b = item<branch>(idx)) {
         qInfo().noquote().nospace() << "\n" << b->source.address;
         return;
     }
-    auto l = to_leaf(idx);
+    auto l = item<leaf>(idx);
     if (!l)
         return;
-    run(tasks_, [lyr = *l](auto tok) {
+    run(tasks_, [l = *l](auto tok) {
         if (tok.stop_requested())
             return;
-        auto cat = make_catalog(lyr.address);
-        if (lyr.layer.raster)
-            qInfo().noquote() << boat::concat(cat->get_raster(lyr.layer));
+        auto cat = make_catalog(l.address);
+        if (auto& lyr = l.theme.layer; lyr.raster)
+            qInfo().noquote() << boat::concat(cat->get_raster(lyr));
         else
             qInfo().noquote() << boat::concat(
-                cat->get_table(lyr.layer.schema_name, lyr.layer.table_name));
+                cat->get_table(lyr.schema_name, lyr.table_name));
     });
 }
 
 void tree_model::drop(QModelIndex const& idx)
 {
-    auto l = to_leaf(idx);
-    if (!l || l->layer.raster)
+    auto l = item<leaf>(idx);
+    if (!l || l->theme.layer.raster)
         return;
-    auto per = QPersistentModelIndex(idx);
+    auto per = QPersistentModelIndex{idx};
     auto adr = l->address;
-    auto scm = l->layer.schema_name;
-    auto tbl = l->layer.table_name;
+    auto scm = l->theme.layer.schema_name;
+    auto tbl = l->theme.layer.table_name;
     run(tasks_, [=](auto tok) {
         if (tok.stop_requested())
             return;
         make_catalog(adr, true)->drop(scm, tbl);
         qInfo() << "dropped" << boat::concat(scm, scm.empty() ? "" : ".", tbl);
         post(this, [this, per] {
-            if (per.isValid() && to_leaf(per))
+            if (per.isValid() && item<leaf>(per))
                 removeRows(per.row(), 1, per.parent());
         });
     });
@@ -99,39 +109,24 @@ void tree_model::drop(QModelIndex const& idx)
 
 void tree_model::fetchMore(QModelIndex const& idx)
 {
-    auto per = QPersistentModelIndex(idx);
-    auto b = to_branch(per);
+    auto per = QPersistentModelIndex{idx};
+    auto b = item<branch>(per);
     if (!b || b->state != branch_state::blank)
         return;
     b->state = branch_state::fetching;
     tasks_.run([this, per, src = b->source](auto tok) {
+        auto children = std::optional<tree_ptrs>{};
         try {
-            auto children = std::vector<std::unique_ptr<tree>>{};
-            if (!tok.stop_requested()) {
-                auto cat = make_catalog(src.address);
-                for (auto& item : cat->sources())
-                    children.push_back(
-                        std::make_unique<tree>(branch{named_source(item)}));
-                for (auto& item : cat->layers())
-                    children.push_back(std::make_unique<tree>(leaf{
-                        .address = src.address,
-                        .layer = item,
-                        .cache_key = boat::gui::caches::next_key()}));
-                qInfo() << "fetched" << children.size() << "items from"
-                        << src.source_name;
-            }
-            post(
-                this, [this, tok, per, children = std::move(children)] mutable {
-                    if (tok.stop_requested())
-                        on_fetch_canceled(per);
-                    else
-                        on_fetched(per, std::move(children));
-                });
+            if (!tok.stop_requested())
+                children = fetch_children(src);
         }
         catch (std::exception const& e) {
             qWarning() << e.what();
-            post(this, [=] { on_fetch_canceled(per); });
         }
+        post(this, [this, tok, per, children = std::move(children)] mutable {
+            finish_fetch(
+                per, tok.stop_requested() ? std::nullopt : std::move(children));
+        });
     });
 }
 
@@ -139,17 +134,23 @@ void tree_model::paste_layer(QModelIndex const& idx, QString const& name)
 {
     if (!can_paste_to(idx))
         return;
-    auto per = QPersistentModelIndex(idx);
-    auto src = *clipboard_;
-    auto b = to_branch(idx);
+    auto per = QPersistentModelIndex{idx};
+    auto b = item<branch>(idx);
     run(tasks_,
-        [=, adr = b->source.address, nm = name.toStdString()](auto tok) {
-            auto dst = copy_vector(src, adr.data(), nullptr, nm.data(), tok);
-            post(this, [=] {
-                if (tok.stop_requested())
-                    return;
-                on_pasted(per, dst);
-                qInfo() << "paste_layer completed";
-            });
+        [=,
+         this,
+         l = *clipboard_,
+         adr = b->source.address,
+         nm = name.toStdString()](auto tok) {
+            post(
+                this,
+                [=,
+                 this,
+                 l = copy_vector(l, adr.data(), nullptr, nm.data(), tok)] {
+                    if (tok.stop_requested())
+                        return;
+                    on_pasted(per, l);
+                    qInfo() << "paste_layer completed";
+                });
         });
 }

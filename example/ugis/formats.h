@@ -4,18 +4,27 @@
 #define FORMATS_H
 
 #include <QString>
-#include <vector>
+#include <optional>
+
+class QWidget;
 
 constexpr auto scene_filter = "ugis scene (*.ugis)";
 
-struct copy_format {
-    QString filter;
+struct layer_file {
+    QString path;
     QString driver;
-    QString extension;
 };
 
-std::vector<copy_format> copy_formats(bool raster);
+std::optional<layer_file> select_layer_file(QWidget*, bool raster);
 QString open_filter();
+QString open_file(QWidget*, QString const& filter);
+
+QString save_file(
+    QWidget*,
+    QString const& filter,
+    QString const& path = {},
+    QString* selected = nullptr);
+
 QString ensure_extension(QString path, QString const& extension);
 
 #endif  // FORMATS_H

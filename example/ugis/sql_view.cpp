@@ -1,12 +1,12 @@
 // Andrew Naplavkov
 
+#include <QBoxLayout>
 #include <QFontDatabase>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSplitter>
-#include <QVBoxLayout>
+#include <QTabWidget>
 #include <boat/db/command.hpp>
 #include <boat/db/io.hpp>
 #include "db.h"
@@ -30,8 +30,8 @@ QString format(boat::db::rowset rows)
 
 }  // namespace
 
-sql_view::sql_view(std::string address, QWidget* parent)
-    : QWidget(parent), address_(std::move(address))
+sql_view::sql_view(std::string address, QTabWidget* tabs)
+    : QWidget(tabs), address_(std::move(address))
 {
     auto run_button = new QPushButton{"run", this};
     cancel_ = new QPushButton{"cancel", this};
@@ -39,56 +39,44 @@ sql_view::sql_view(std::string address, QWidget* parent)
     auto close = new QPushButton{"close", this};
     auto show_address = new QPushButton{"address", this};
     show_address->setCheckable(true);
-    for (auto button : {run_button, cancel_, close, show_address})
+    auto bar = new QHBoxLayout{};
+    for (auto button : {run_button, cancel_, close, show_address}) {
         button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        bar->addWidget(button);
+    }
     auto address_field = new QLineEdit{QString::fromStdString(address_), this};
     address_field->setReadOnly(true);
     auto policy = address_field->sizePolicy();
     policy.setRetainSizeWhenHidden(true);
     address_field->setSizePolicy(policy);
     address_field->hide();
-    auto bar = new QHBoxLayout{};
-    bar->addWidget(run_button);
-    bar->addWidget(cancel_);
-    bar->addWidget(close);
-    bar->addWidget(show_address);
     bar->addWidget(address_field, 1);
 
-    auto font = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    query_ = new QPlainTextEdit{this};
-    query_->setFont(font);
-    output_ = new QPlainTextEdit{this};
-    output_->setFont(font);
-    output_->setReadOnly(true);
     auto split = new QSplitter{Qt::Vertical, this};
-    split->addWidget(query_);
-    split->addWidget(output_);
+    split->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    query_ = new QPlainTextEdit{split};
+    output_ = new QPlainTextEdit{split};
+    output_->setReadOnly(true);
 
     auto layout = new QVBoxLayout{this};
     layout->addLayout(bar);
     layout->addWidget(split, 1);
-    connect(run_button, &QPushButton::clicked, this, [this] { run(); });
+    connect(run_button, &QPushButton::clicked, this, &sql_view::run);
     connect(cancel_, &QPushButton::clicked, this, [this] {
         tasks_.request_stop();
     });
-    connect(close, &QPushButton::clicked, this, [this] {
-        if (close_handler_)
-            close_handler_();
+    connect(close, &QPushButton::clicked, this, [this, tabs] {
+        closing_ = true;
+        tabs->removeTab(tabs->indexOf(this));
+        tasks_.request_stop();
+        if (!tasks_.busy())
+            deleteLater();
     });
     connect(
         show_address,
         &QPushButton::toggled,
         address_field,
         &QWidget::setVisible);
-}
-
-void sql_view::close_async()
-{
-    closing_ = true;
-    hide();
-    tasks_.request_stop();
-    if (!tasks_.busy())
-        deleteLater();
 }
 
 void sql_view::run()
@@ -123,9 +111,4 @@ void sql_view::run()
         if (closing_ && !busy)
             deleteLater();
     });
-}
-
-void sql_view::set_close_handler(std::function<void()> fn)
-{
-    close_handler_ = std::move(fn);
 }

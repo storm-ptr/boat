@@ -37,16 +37,16 @@ inline std::string color(uint32_t value)
                               : std::format("#{:08X}", value);
 }
 
-inline void validate(layer const& v)
+inline void validate(theme const& thm)
 {
-    check(!v.db.table_name.empty(), "table_name");
-    check(!v.db.column_name.empty(), "column_name");
-    check(std::isfinite(v.width) && v.width >= 0, "width");
+    check(!thm.layer.table_name.empty(), "table_name");
+    check(!thm.layer.column_name.empty(), "column_name");
+    check(std::isfinite(thm.width) && thm.width >= 0, "width");
 }
 
-inline layer read_layer(json const& obj)
+inline theme read_theme(json const& obj)
 {
-    auto ret = layer{
+    auto ret = theme{
         {.schema_name = obj.value("schema_name", std::string{}),
          .table_name = obj.at("table_name").get<std::string>(),
          .column_name = obj.at("column_name").get<std::string>(),
@@ -72,27 +72,28 @@ inline source read_source(json const& obj, unsigned depth = 0)
         if (child.contains("address"))
             ret.children.emplace_back(read_source(child, depth + 1));
         else
-            ret.children.emplace_back(read_layer(child));
+            ret.children.emplace_back(read_theme(child));
     return ret;
 }
 
-inline json write_layer(layer const& in)
+inline json write_theme(theme const& thm)
 {
-    validate(in);
+    validate(thm);
     auto ret = json{
-        {"table_name", in.db.table_name}, {"column_name", in.db.column_name}};
-    if (!in.db.schema_name.empty())
-        ret["schema_name"] = in.db.schema_name;
-    if (in.db.raster)
+        {"table_name", thm.layer.table_name},
+        {"column_name", thm.layer.column_name}};
+    if (!thm.layer.schema_name.empty())
+        ret["schema_name"] = thm.layer.schema_name;
+    if (thm.layer.raster)
         ret["raster"] = true;
-    if (in.hidden)
+    if (thm.hidden)
         ret["hidden"] = true;
-    if (in.color != 0xff000000)
-        ret["color"] = color(in.color);
-    if (in.width != 1)
-        ret["width"] = in.width;
-    if (in.fill)
-        ret["fill"] = color(*in.fill);
+    if (thm.color != 0xff000000)
+        ret["color"] = color(thm.color);
+    if (thm.width != 1)
+        ret["width"] = thm.width;
+    if (thm.fill)
+        ret["fill"] = color(*thm.fill);
     return ret;
 }
 
@@ -104,8 +105,8 @@ inline json write_source(source const& in, unsigned depth = 0)
     if (!in.db.source_name.empty())
         ret["source_name"] = in.db.source_name;
     for (auto const& child : in.children)
-        if (auto l = std::get_if<layer>(&child))
-            ret["children"].push_back(write_layer(*l));
+        if (auto thm = std::get_if<theme>(&child))
+            ret["children"].push_back(write_theme(*thm));
         else
             ret["children"].push_back(
                 write_source(std::get<source>(child), depth + 1));

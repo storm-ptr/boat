@@ -4,7 +4,6 @@
 #include <QFontDatabase>
 #include <QPlainTextEdit>
 #include <QStyle>
-#include <QTextDocument>
 #include <boat/gui/qt.hpp>
 #include "feature.h"
 #include "map_view.h"
@@ -62,8 +61,7 @@ void map_view::show_feature(std::optional<feature> hit)
     panel_->hit = std::move(hit);
     auto& selected = panel_->hit;
     panel_->setWindowTitle(
-        selected ? to_string(layers_[selected->layer].layer)
-                 : "identify feature");
+        selected ? leaves_[selected->leaf_index].name() : "identify feature");
     auto& fields = panel_->fields;
     fields.setPlainText(selected ? selected->attributes : "no features found");
     auto end = fields.textCursor();
@@ -86,9 +84,9 @@ void map_view::draw_highlight(QPainter& art) const
     auto fwd = geo::transform(geo::forward(tf), geo::backward(mat));
     if (auto geom = fwd(hit->geom)) {
         art.setRenderHint(QPainter::Antialiasing);
-        auto& lyr = layers_[hit->layer];
-        art.setBrush(magenta(lyr.brush));
-        art.setPen(magenta(lyr.pen));
+        auto& l = leaves_[hit->leaf_index];
+        art.setBrush(magenta(l.brush()));
+        art.setPen(magenta(l.pen()));
         boat::gui::draw_geometry(art)(*geom);
     }
 }

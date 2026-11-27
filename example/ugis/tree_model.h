@@ -15,16 +15,24 @@ public:
     bool can_refresh(QModelIndex const&) const;
     QString clipboard_name() const;
     void copy_layer(QModelIndex const&);
+
     void copy_layer_as(
         QModelIndex const&,
         QString const& path,
         QString const& driver);
+
     void describe(QModelIndex const&);
     void drop(QModelIndex const&);
-    std::optional<leaf> get_leaf(QModelIndex const&) const;
-    std::optional<boat::db::source> get_source(QModelIndex const&) const;
+
+    template <class T>
+    std::optional<T> get(QModelIndex const& idx) const
+    {
+        if (auto ptr = item<T>(idx))
+            return *ptr;
+        return {};
+    }
+
     std::vector<leaf> checked_leaves() const;
-    bool is_branch(QModelIndex const&) const;
     bool is_mounted(QModelIndex const&) const;
     void mount(boat::db::source const&);
     void set_scene(boat::gui::scene const&);
@@ -34,10 +42,10 @@ public:
     void refresh(QModelIndex const&);
     void unmount(QModelIndex const&);
 
-    void mutate_leaf(QModelIndex const& idx, std::invocable<leaf&> auto&& fn)
+    void set_style(QModelIndex const& idx, auto field, auto value)
     {
-        if (auto l = to_leaf(idx); l && !l->layer.raster) {
-            std::invoke(fn, *l);
+        if (auto l = item<leaf>(idx); l && !l->theme.layer.raster) {
+            l->theme.*field = value;
             Q_EMIT dataChanged(idx, idx);
         }
     }
@@ -52,18 +60,22 @@ public:
     QModelIndex parent(QModelIndex const&) const override;
     bool removeRows(int, int, QModelIndex const& = {}) override;
     int rowCount(QModelIndex const& = {}) const override;
+
     bool setData(QModelIndex const&, QVariant const&, int = Qt::EditRole)
         override;
 
 private:
-    void on_fetch_canceled(QPersistentModelIndex);
-    void on_fetched(QPersistentModelIndex, std::vector<std::unique_ptr<tree>>);
+    void finish_fetch(QPersistentModelIndex, std::optional<tree_ptrs>);
     void on_pasted(QPersistentModelIndex, leaf const&);
     tree* to_tree(QModelIndex const&) const;
-    branch* to_branch(QModelIndex const&) const;
-    leaf* to_leaf(QModelIndex const&) const;
 
-    std::unique_ptr<tree> root_;
+    template <class T>
+    T* item(QModelIndex const& idx) const
+    {
+        return idx.isValid() ? std::get_if<T>(&to_tree(idx)->data) : nullptr;
+    }
+
+    tree_ptr root_;
     std::optional<leaf> clipboard_;
     task_group tasks_;
 };

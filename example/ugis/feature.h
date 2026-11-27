@@ -18,12 +18,12 @@ struct viewport;
 
 struct feature {
     boat::geometry::geographic::variant geom;
-    ptrdiff_t layer;
+    ptrdiff_t leaf_index;
     QString attributes;
 };
 
 std::optional<feature> identify_feature(
-    std::vector<leaf> const& layers,
+    std::vector<leaf> const&,
     QPointF cursor,
     viewport const&,
     boat::gui::caches::cache*,

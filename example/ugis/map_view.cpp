@@ -1,9 +1,9 @@
 // Andrew Naplavkov
 
 #include <QMainWindow>
-#include <QMouseEvent>
+#include <QScopeGuard>
 #include <QStatusBar>
-#include <QWheelEvent>
+#include <QtEvents>
 #include <boat/gui/caches/lru.hpp>
 #include <boat/gui/qt.hpp>
 #include "map_view.h"
@@ -36,6 +36,10 @@ map_view::map_view(QWidget* parent)
     init_panel();
     setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent);
+    img_timer_.setSingleShot(true);
+    map_timer_.setSingleShot(true);
+    connect(&img_timer_, &QTimer::timeout, this, &map_view::redraw);
+    connect(&map_timer_, &QTimer::timeout, this, qOverload<>(&QWidget::update));
 }
 
 map_view::~map_view() = default;
@@ -124,33 +128,19 @@ void map_view::paintEvent(QPaintEvent*)
 void map_view::schedule_paint()
 {
     render_tasks_.request_stop();
-    img_timer_.start(350, this);
+    img_timer_.start(350);
     if (!map_timer_.isActive())
-        map_timer_.start(75, this);
+        map_timer_.start(75);
 }
 
-void map_view::set_layers(std::vector<leaf> layers)
+void map_view::set_leaves(std::vector<leaf> leaves)
 {
     if (auto result = panel(); result->isHidden())
         clear_identify();
     else
         result->hide();
-    layers_ = std::move(layers);
+    leaves_ = std::move(leaves);
     schedule_paint();
-}
-
-void map_view::timerEvent(QTimerEvent* event)
-{
-    if (event->timerId() == map_timer_.timerId()) {
-        map_timer_.stop();
-        update();
-    }
-    else if (event->timerId() == img_timer_.timerId()) {
-        img_timer_.stop();
-        redraw();
-    }
-    else
-        QWidget::timerEvent(event);
 }
 
 QString map_view::coordinate_text(QPointF cursor) const
