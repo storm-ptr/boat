@@ -2,8 +2,10 @@
 
 #include <QDockWidget>
 #include <QFontDatabase>
+#include <QLabel>
 #include <QPlainTextEdit>
 #include <QStyle>
+#include <QToolBar>
 #include <boat/gui/qt.hpp>
 #include "feature.h"
 #include "map_view.h"
@@ -18,15 +20,45 @@ static auto magenta(auto style)
 }
 
 struct map_view::selection : QDockWidget {
-    using QDockWidget::QDockWidget;
+    explicit selection(map_view&);
+    QAction* locate;
     QPlainTextEdit fields;
     std::optional<feature> hit;
 };
 
+map_view::selection::selection(map_view& map) : QDockWidget(&map)
+{
+    setFeatures(DockWidgetClosable);
+    auto bar = new QToolBar{this};
+    auto title = new QLabel{bar};
+    title->setTextFormat(Qt::PlainText);
+    title->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    title->setMinimumWidth(1);
+    bar->addWidget(title);
+    connect(this, &QWidget::windowTitleChanged, title, &QLabel::setText);
+    auto font = bar->font();
+    font.setPixelSize(style()->pixelMetric(QStyle::PM_SmallIconSize));
+    auto add = [&](QChar mark, QString const& name, auto* target, auto fn) {
+        auto ret = bar->addAction(name, target, fn);
+        ret->setIconText(mark);
+        auto button = bar->widgetForAction(ret);
+        button->setFont(font);
+        button->setAccessibleName(name);
+        button->setFixedSize(bar->iconSize());
+        return ret;
+    };
+    locate = add(u'⌕', "locate on map", &map, [this, &map] {
+        if (hit)
+            map.locate(hit->geom);
+    });
+    locate->setEnabled(false);
+    add(u'✕', "close", this, &QWidget::close);
+    setTitleBarWidget(bar);
+}
+
 void map_view::init_panel()
 {
-    panel_ = new selection{this};
-    panel_->setFeatures(QDockWidget::DockWidgetClosable);
+    panel_ = new selection{*this};
     auto& fields = panel_->fields;
     fields.setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     fields.setReadOnly(true);
@@ -51,6 +83,7 @@ void map_view::clear_identify()
 {
     query_tasks_.request_stop();
     panel_->hit.reset();
+    panel_->locate->setEnabled(false);
     panel_->setWindowTitle({});
     panel_->fields.clear();
     update();
@@ -60,6 +93,7 @@ void map_view::show_feature(std::optional<feature> hit)
 {
     panel_->hit = std::move(hit);
     auto& selected = panel_->hit;
+    panel_->locate->setEnabled(selected.has_value());
     panel_->setWindowTitle(
         selected ? leaves_[selected->leaf_index].name() : "identify feature");
     auto& fields = panel_->fields;

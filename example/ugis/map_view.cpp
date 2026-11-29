@@ -72,10 +72,14 @@ void map_view::mouseMoveEvent(QMouseEvent* event)
     auto dy = delta.y() * res;
     auto ll =
         geo::transform(geo::backward(tf))(point(xy->x() + dx, xy->y() + dy));
-    if (!ll)
-        return;
+    if (ll)
+        center_on(*ll);
+}
+
+void map_view::center_on(point const& p)
+{
     query_tasks_.request_stop();
-    map_ = bounded({*ll, res}).value_or(map_);
+    map_ = bounded({p, map_.resolution}).value_or(map_);
     schedule_paint();
 }
 

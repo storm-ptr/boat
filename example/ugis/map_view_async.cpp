@@ -12,6 +12,22 @@ using point = geo::geographic::point;
 
 namespace {
 
+constexpr auto first_point = [](this auto&& self,
+                                auto const& v) -> std::optional<point> {
+    if constexpr (geo::point<decltype(v)>)
+        return v;
+    else if constexpr (geo::polygon<decltype(v)>)
+        return self(v.outer());
+    else if constexpr (geo::dynamic<decltype(v)>)
+        return std::visit(self, v);
+    else {
+        for (auto const& part : v)
+            if (auto ret = self(part))
+                return ret;
+        return {};
+    }
+};
+
 std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
 {
     if (tok.stop_requested())
@@ -37,17 +53,7 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
         cat->select(tbl, boat::db::page{.select_list = {col}, .limit = 1}, tok);
     if (rs.empty() || !std::holds_alternative<boat::blob>(rs.value()))
         return {};
-    auto var = boat::db::get<geo::geographic::variant>(rs.value());
-    auto p = [](this auto&& self, auto const& v) -> std::optional<point> {
-        if constexpr (geo::point<decltype(v)>)
-            return point{v.x(), v.y()};
-        else if constexpr (geo::polygon<decltype(v)>)
-            return self(v.outer());
-        else if constexpr (geo::dynamic<decltype(v)>)
-            return std::visit(self, v);
-        else
-            return v.empty() ? std::nullopt : self(v.front());
-    }(var);
+    auto p = first_point(boat::db::get<geo::geographic::variant>(rs.value()));
     return p ? geo::transform(geo::backward(geo::transformation(crs)))(*p)
              : std::nullopt;
 }
@@ -73,16 +79,20 @@ void map_view::locate(leaf l)
     watch_task(query_tasks_.run([=, l = std::move(l)](auto tok) {
         try {
             post(this, [=, mid = any_lonlat(l, tok)] {
-                if (tok.stop_requested() || !mid)
-                    return;
-                map_ = bounded({*mid, map_.resolution}).value_or(map_);
-                schedule_paint();
+                if (!tok.stop_requested() && mid)
+                    center_on(*mid);
             });
         }
         catch (std::exception const& e) {
             qWarning() << "locate error:" << e.what();
         }
     }));
+}
+
+void map_view::locate(geo::geographic::variant const& geom)
+{
+    if (auto p = first_point(geom))
+        center_on(*p);
 }
 
 void map_view::redraw()

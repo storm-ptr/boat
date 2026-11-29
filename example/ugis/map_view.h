@@ -36,11 +36,13 @@ private:
     static constexpr auto query_limit = 512;
 
     static std::optional<boat::gui::view> bounded(boat::gui::view);
+    void center_on(boat::geometry::geographic::point const&);
     void clear_identify();
     QString coordinate_text(QPointF cursor) const;
     void draw_highlight(QPainter&) const;
     void identify(QPointF cursor, viewport);
     void init_panel();
+    void locate(boat::geometry::geographic::variant const&);
     void redraw();
     void schedule_paint();
     void show_feature(std::optional<feature>);
