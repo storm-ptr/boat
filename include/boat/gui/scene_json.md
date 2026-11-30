@@ -2,16 +2,16 @@
 
 `scene_json.hpp` provides `read_scene_json(text)` and `write_scene_json(scene)`.
 Both throw on invalid data; writing omits default values.
-JSON stores the fields of `scene::view`, `source::db` and `theme::layer` inline.
+JSON stores the fields of `scene::view`, `group::source` and `theme::layer` inline.
 
 | Object | Field | Default / requirement |
 | --- | --- | --- |
-| Scene | `sources` | Empty ordered array |
+| Scene | `children` | Empty ordered array of groups |
 | Scene | `center` | `[longitude, latitude]` in degrees; `[0, 0]` |
 | Scene | `resolution` | Metres per pixel; `9783.94` |
-| Source | `address` | Required, nonempty |
-| Source | `source_name` | Empty string |
-| Source | `children` | Empty ordered array of themes and sources |
+| Group | `address` | Required, nonempty |
+| Group | `source_name` | Empty string |
+| Group | `children` | Empty ordered array of themes and groups |
 | Theme | `table_name`, `column_name` | Required, nonempty |
 | Theme | `schema_name` | Empty string |
 | Theme | `raster`, `hidden` | `false` |
@@ -22,8 +22,8 @@ Coordinates and resolution must be finite; resolution must be positive.
 Colors are `#RRGGBB` or `#AARRGGBB` (alpha first); width `0` keeps the cosmetic
 pen. Width must be finite and nonnegative.
 
-A child with `address` is a source; each theme uses its immediate parent's
-address. Sources may nest up to 32 levels.
+A child with `address` is a group. Each theme uses its parent group's address.
+Groups may nest up to 32 levels.
 
 Known fields do not accept `null`. Unknown fields are ignored and lost on
 subsequent writing.
@@ -35,7 +35,7 @@ not resolved and source names are not generated.
 {
   "center": [12.4964, 41.9028],
   "resolution": 20,
-  "sources": [{
+  "children": [{
     "address": "rome.gpkg",
     "source_name": "Rome",
     "children": [

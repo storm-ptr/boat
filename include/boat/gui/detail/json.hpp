@@ -11,7 +11,7 @@
 namespace boat::gui {
 
 using json = nlohmann::ordered_json;
-constexpr unsigned max_source_depth = 32;
+constexpr unsigned max_group_depth = 32;
 
 inline json::array_t const& array(json const& obj, char const* key)
 {
@@ -61,16 +61,16 @@ inline theme read_theme(json const& obj)
     return ret;
 }
 
-inline source read_source(json const& obj, unsigned depth = 0)
+inline group read_group(json const& obj, unsigned depth = 0)
 {
-    check(depth < max_source_depth, "source depth");
-    auto ret = source{
+    check(depth < max_group_depth, "group depth");
+    auto ret = group{
         {.source_name = obj.value("source_name", std::string{}),
          .address = obj.at("address").get<std::string>()}};
-    check(!ret.db.address.empty(), "address");
+    check(!ret.source.address.empty(), "address");
     for (auto const& child : array(obj, "children"))
         if (child.contains("address"))
-            ret.children.emplace_back(read_source(child, depth + 1));
+            ret.children.emplace_back(read_group(child, depth + 1));
         else
             ret.children.emplace_back(read_theme(child));
     return ret;
@@ -97,19 +97,19 @@ inline json write_theme(theme const& thm)
     return ret;
 }
 
-inline json write_source(source const& in, unsigned depth = 0)
+inline json write_group(group const& grp, unsigned depth = 0)
 {
-    check(depth < max_source_depth, "source depth");
-    check(!in.db.address.empty(), "address");
-    auto ret = json{{"address", in.db.address}};
-    if (!in.db.source_name.empty())
-        ret["source_name"] = in.db.source_name;
-    for (auto const& child : in.children)
+    check(depth < max_group_depth, "group depth");
+    check(!grp.source.address.empty(), "address");
+    auto ret = json{{"address", grp.source.address}};
+    if (!grp.source.source_name.empty())
+        ret["source_name"] = grp.source.source_name;
+    for (auto const& child : grp.children)
         if (auto thm = std::get_if<theme>(&child))
             ret["children"].push_back(write_theme(*thm));
         else
             ret["children"].push_back(
-                write_source(std::get<source>(child), depth + 1));
+                write_group(std::get<group>(child), depth + 1));
     return ret;
 }
 

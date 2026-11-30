@@ -88,7 +88,7 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
 {
     auto idx = QPersistentModelIndex{indexAt(event->pos())};
     auto l = model_.get<leaf>(idx);
-    auto group = model_.get<branch>(idx);
+    auto b = model_.get<branch>(idx);
     auto is_vector = l && !l->theme.layer.raster;
     auto menu = QMenu{this};
     auto add = [&](bool on, char const* title, auto fn) {
@@ -96,7 +96,7 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
             menu.addAction(title, this, std::move(fn));
     };
 
-    add(l || group, "describe in log", [&] { model_.describe(idx); });
+    add(l || b, "describe in log", [&] { model_.describe(idx); });
     add(is_vector, "drop layer", [&] {
         if (confirm(this, "drop layer?"))
             model_.drop(idx);
@@ -105,9 +105,9 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
     add(model_.can_refresh(idx), "refresh source", [&] {
         model_.refresh(idx);
     });
-    add(bool(group), "rename source", [&] { edit(idx); });
-    add(group && !boat::is_http_url(group->source.address), "sql", [&] {
-        open_sql_(group->source);
+    add(bool(b), "rename source", [&] { edit(idx); });
+    add(b && !boat::is_http_url(b->source.address), "sql", [&] {
+        open_sql_(b->source);
     });
     menu.addSeparator();
     if (is_vector)

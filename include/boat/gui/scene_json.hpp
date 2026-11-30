@@ -13,8 +13,8 @@ inline scene read_scene_json(std::string const& text)
     auto root = json::parse(text);
     check(root.is_object(), "scene");
     auto ret = scene{};
-    for (auto const& source : array(root, "sources"))
-        ret.sources.push_back(read_source(source));
+    for (auto const& child : array(root, "children"))
+        ret.groups.push_back(read_group(child));
     if (root.contains("center")) {
         auto const& coords = array(root, "center");
         check(coords.size() == 2, "center");
@@ -34,8 +34,8 @@ inline std::string write_scene_json(scene const& in)
             std::isfinite(in.view.resolution) && in.view.resolution > 0,
         "view");
     auto root = json::object();
-    for (auto const& source : in.sources)
-        root["sources"].push_back(write_source(source));
+    for (auto const& grp : in.groups)
+        root["children"].push_back(write_group(grp));
     if (in.view.center.x() != 0 || in.view.center.y() != 0)
         root["center"] = {in.view.center.x(), in.view.center.y()};
     if (in.view.resolution != view{}.resolution)

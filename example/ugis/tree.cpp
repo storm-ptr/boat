@@ -10,30 +10,30 @@
 
 namespace {
 
-tree_ptr from_source(boat::gui::source const& in, tree* parent)
+tree_ptr from_group(boat::gui::group const& in, tree* parent)
 {
     auto state =
         in.children.empty() ? branch_state::blank : branch_state::ready;
     auto ret =
-        std::make_unique<tree>(branch{named_source(in.db), state}, parent);
+        std::make_unique<tree>(branch{named_source(in.source), state}, parent);
     for (auto const& child : in.children)
         if (auto thm = std::get_if<boat::gui::theme>(&child))
-            ret->children.push_back(
-                std::make_unique<tree>(leaf{*thm, in.db.address}, ret.get()));
+            ret->children.push_back(std::make_unique<tree>(
+                leaf{*thm, in.source.address}, ret.get()));
         else
             ret->children.push_back(
-                from_source(std::get<boat::gui::source>(child), ret.get()));
+                from_group(std::get<boat::gui::group>(child), ret.get()));
     return ret;
 }
 
-boat::gui::source to_source(tree const& in)
+boat::gui::group to_group(tree const& in)
 {
-    auto ret = boat::gui::source{std::get<branch>(in.data).source};
+    auto ret = boat::gui::group{std::get<branch>(in.data).source};
     for (auto const& child : in.children)
         if (auto l = std::get_if<leaf>(&child->data))
             ret.children.emplace_back(l->theme);
         else
-            ret.children.emplace_back(to_source(*child));
+            ret.children.emplace_back(to_group(*child));
     return ret;
 }
 
@@ -86,16 +86,16 @@ boat::db::source named_source(boat::db::source source, std::string fallback)
 tree_ptr from_scene(boat::gui::scene const& in)
 {
     auto ret = std::make_unique<tree>(branch{.state = branch_state::ready});
-    for (auto const& source : in.sources)
-        ret->children.push_back(from_source(source, ret.get()));
+    for (auto const& grp : in.groups)
+        ret->children.push_back(from_group(grp, ret.get()));
     return ret;
 }
 
 boat::gui::scene to_scene(tree const& in)
 {
     auto ret = boat::gui::scene{};
-    for (auto const& source : in.children)
-        ret.sources.push_back(to_source(*source));
+    for (auto const& child : in.children)
+        ret.groups.push_back(to_group(*child));
     return ret;
 }
 

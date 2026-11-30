@@ -21,13 +21,13 @@ struct theme {
     bool hidden = false;
 };
 
-struct source {
-    db::source db;
-    std::vector<std::variant<theme, source>> children;
+struct group {
+    db::source source;
+    std::vector<std::variant<theme, group>> children;
 };
 
 struct scene {
-    std::vector<source> sources;
+    std::vector<group> groups;
     gui::view view;
 };
 
