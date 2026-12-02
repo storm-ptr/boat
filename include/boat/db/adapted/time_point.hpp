@@ -26,13 +26,11 @@ void read(variant const& in, std::chrono::time_point<Clock, Duration>& out)
     auto& str = std::get<std::string>(in);
     auto m = std::cmatch{};
     check(std::regex_match(str.data(), str.data() + str.size(), m, regex), str);
-    auto ymd = sc::year_month_day(
-        sc::year(from_chars<int>({m[1].first, m[1].second})),
-        sc::month(from_chars<int>({m[2].first, m[2].second})),
-        sc::day(from_chars<int>({m[3].first, m[3].second})));
-    auto h = from_chars<int>({m[4].first, m[4].second});
-    auto min = from_chars<int>({m[5].first, m[5].second});
-    auto s = from_chars<int>({m[6].first, m[6].second});
+    auto number = [&](size_t i) {
+        return from_chars<int>({m[i].first, m[i].second});
+    };
+    auto ymd = sc::year(number(1)) / number(2) / number(3);
+    auto h = number(4), min = number(5), s = number(6);
     auto fraction = m[8].str();
     fraction.resize(6, '0');
     auto us = from_chars<int>(fraction);

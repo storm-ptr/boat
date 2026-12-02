@@ -26,6 +26,15 @@ protected:
 
     std::string_view type() const { return col_->type_name; }
 
+    db::column column(std::string_view type_name, int length = 0) const
+    {
+        return {
+            .kind{kind_},
+            .column_name = col_->column_name,
+            .type_name{type_name},
+            .length = length};
+    }
+
 public:
     bool init(std::string_view dbms, db::column const& col)
     {

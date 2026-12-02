@@ -32,13 +32,9 @@ struct text : impl<std::string> {
         return {};
     }
 
-    db::column migrate(std::string_view dbms) const override
+    db::column migrate(std::string_view) const override
     {
-        return {
-            .kind{kind_},
-            .column_name{col_->column_name},
-            .type_name{"varchar"},
-            .length = 250};
+        return column("varchar", 250);
     }
 };
 

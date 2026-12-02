@@ -11,6 +11,7 @@
 #include <boat/detail/string.hpp>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <generator>
 #include <mutex>
 
@@ -115,16 +116,9 @@ inline auto subdatasets(GDALDatasetH ds)
 
 inline auto execute(GDALDatasetH ds, char const* sql, char const* dialect)
 {
-    struct del {
-        GDALDatasetH ds;
-
-        void operator()(OGRLayerH lyr) const
-        {
-            GDALDatasetReleaseResultSet(ds, lyr);
-        }
-    };
-    return std::unique_ptr<void, del>{
-        GDALDatasetExecuteSQL(ds, sql, 0, dialect), del{ds}};
+    auto release = std::bind_front(GDALDatasetReleaseResultSet, ds);
+    return std::unique_ptr<void, decltype(release)>{
+        GDALDatasetExecuteSQL(ds, sql, 0, dialect), release};
 }
 
 inline void set_autocommit(GDALDatasetH ds, bool on)

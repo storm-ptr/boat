@@ -24,12 +24,9 @@ struct real : impl<float> {
         return {};
     }
 
-    db::column migrate(std::string_view dbms) const override
+    db::column migrate(std::string_view) const override
     {
-        return {
-            .kind{kind_},
-            .column_name{col_->column_name},
-            .type_name{"double precision"}};
+        return column("double precision");
     }
 };
 

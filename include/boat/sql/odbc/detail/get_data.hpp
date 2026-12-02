@@ -5,7 +5,6 @@
 
 #include <boat/db/variant.hpp>
 #include <boat/sql/odbc/detail/utility.hpp>
-#include <vector>
 
 namespace boat::sql::odbc {
 
@@ -21,45 +20,40 @@ db::variant get(stmt_ptr const& stmt, SQLUSMALLINT col)
     return val;
 }
 
-inline db::variant get_text(stmt_ptr const& stmt, SQLUSMALLINT col)
+template <class T, size_t N>
+db::variant get_buffer(stmt_ptr const& stmt, SQLUSMALLINT col, T (&buf)[N])
 {
-    thread_local std::vector<SQLWCHAR> buf(2048);
-    SQLLEN num_bytes = buf.size() * sizeof(SQLWCHAR);
-    std::vector<SQLWCHAR> val;
+    constexpr auto text = std::same_as<T, SQLWCHAR>;
+    constexpr auto type = text ? SQL_C_WCHAR : SQL_C_BINARY;
+    auto ret = std::conditional_t<text, std::basic_string<T>, blob>{};
     SQLLEN ind;
     SQLRETURN ec;
     do {
-        ec = SQLGetData(
-            stmt.get(), col, SQL_C_WCHAR, buf.data(), num_bytes, &ind);
+        ec = SQLGetData(stmt.get(), col, type, buf, sizeof buf, &ind);
         check(ec, stmt);
         if (ind == SQL_NULL_DATA)
             return {};
-        if (ind == SQL_NO_TOTAL || ind >= num_bytes)
-            val.append_range(std::span{buf.data(), buf.size() - 1});
+        if (ind == SQL_NO_TOTAL || ind >= SQLLEN(sizeof buf))
+            ret.append(buf, text ? N - 1 : N);
         else if (ind > 0)
-            val.append_range(std::span{buf.data(), ind / sizeof(SQLWCHAR)});
+            ret.append(buf, size_t(ind) / sizeof(T));
     } while (ec == SQL_SUCCESS_WITH_INFO);
-    return std::span{val.data(), val.size()} | unicode::utf8;
+    if constexpr (text)
+        return ret | unicode::utf8;
+    else
+        return ret;
+}
+
+inline db::variant get_text(stmt_ptr const& stmt, SQLUSMALLINT col)
+{
+    thread_local SQLWCHAR buf[2048];
+    return get_buffer(stmt, col, buf);
 }
 
 inline db::variant get_blob(stmt_ptr const& stmt, SQLUSMALLINT col)
 {
-    thread_local blob buf(4096, {});
-    blob val;
-    SQLLEN ind;
-    SQLRETURN ec;
-    do {
-        ec = SQLGetData(
-            stmt.get(), col, SQL_C_BINARY, buf.data(), buf.size(), &ind);
-        check(ec, stmt);
-        if (ind == SQL_NULL_DATA)
-            return {};
-        if (ind == SQL_NO_TOTAL || ind >= SQLLEN(buf.size()))
-            val.append_range(buf);
-        else if (ind > 0)
-            val.append_range(std::span{buf.data(), size_t(ind)});
-    } while (ec == SQL_SUCCESS_WITH_INFO);
-    return val;
+    thread_local std::byte buf[4096];
+    return get_buffer(stmt, col, buf);
 }
 
 inline db::variant get_data(stmt_ptr const& stmt, SQLUSMALLINT col)
