@@ -56,6 +56,7 @@ sql_view::sql_view(std::string address, QTabWidget* tabs)
     split->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     query_ = new QPlainTextEdit{split};
     output_ = new QPlainTextEdit{split};
+    output_->setLineWrapMode(QPlainTextEdit::NoWrap);
     output_->setReadOnly(true);
 
     auto layout = new QVBoxLayout{this};
