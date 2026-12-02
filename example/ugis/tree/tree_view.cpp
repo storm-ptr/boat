@@ -6,7 +6,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPushButton>
-#include "map_view.h"
+#include "map/map_view.h"
 
 tree_view::tree_view(map_view& map, sql_handler open_sql, QWidget* parent)
     : QTreeView(parent), map_(map), open_sql_(std::move(open_sql)), model_(this)

@@ -6,7 +6,7 @@
 #include <boat/gui/describe.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
-#include "tree.h"
+#include "tree/tree.h"
 #include "viewport.h"
 
 namespace db = boat::db;

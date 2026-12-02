@@ -8,9 +8,9 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <numbers>
-#include "map_view.h"
+#include "map/map_view.h"
 #include "sql_view.h"
-#include "tree_view.h"
+#include "tree/tree_view.h"
 
 namespace {
 

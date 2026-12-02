@@ -9,7 +9,7 @@
 #include <boat/gui/qt.hpp>
 #include "feature.h"
 #include "map_view.h"
-#include "tree.h"
+#include "tree/tree.h"
 
 namespace geo = boat::geometry;
 

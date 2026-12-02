@@ -2,9 +2,9 @@ QT = concurrent core gui widgets
 QT.core.CONFIG -= moc
 CONFIG += c++latest warn_off
 DEFINES += QT_NO_KEYWORDS
-SOURCES = *.cpp
-HEADERS = *.h
-INCLUDEPATH += ../../include
+SOURCES = $$files(*.cpp) $$files(map/*.cpp) $$files(tree/*.cpp)
+HEADERS = $$files(*.h) $$files(map/*.h) $$files(tree/*.h)
+INCLUDEPATH += $$PWD/../../include
 
 windows:{
 QMAKE_CXXFLAGS += -EHsc -bigobj -MP2

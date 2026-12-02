@@ -11,7 +11,7 @@
 #include <boat/geometry/raster.hpp>
 #include "formats.h"
 #include "map_view.h"
-#include "tree.h"
+#include "tree/tree.h"
 
 namespace geo = boat::geometry;
 

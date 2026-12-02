@@ -5,7 +5,7 @@
 #include "db.h"
 #include "feature.h"
 #include "map_view.h"
-#include "tree.h"
+#include "tree/tree.h"
 
 namespace geo = boat::geometry;
 using point = geo::geographic::point;

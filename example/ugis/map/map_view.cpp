@@ -7,7 +7,7 @@
 #include <QtEvents>
 #include <boat/gui/caches/lru.hpp>
 #include <boat/gui/qt.hpp>
-#include "tree.h"
+#include "tree/tree.h"
 
 namespace geo = boat::geometry;
 using point = geo::geographic::point;

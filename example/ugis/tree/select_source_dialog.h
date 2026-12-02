@@ -8,6 +8,6 @@
 
 class QWidget;
 
-std::optional<boat::db::source> select_source(QWidget*);
+std::optional<boat::db::source> select_source(QWidget* parent);
 
 #endif  // SELECT_SOURCE_DIALOG_H
