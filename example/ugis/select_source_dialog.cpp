@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include "select_source_dialog.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -11,7 +12,6 @@
 #include <QStandardItemModel>
 #include <boat/detail/address.hpp>
 #include "formats.h"
-#include "select_source_dialog.h"
 #include "tree.h"
 
 namespace {

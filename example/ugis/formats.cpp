@@ -1,9 +1,9 @@
 // Andrew Naplavkov
 
+#include "formats.h"
 #include <QFileDialog>
 #include <boat/gdal/drivers.hpp>
 #include <map>
-#include "formats.h"
 
 using namespace boat::gdal;
 using enum driver_type;

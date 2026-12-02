@@ -1,8 +1,8 @@
 // Andrew Naplavkov
 
+#include "db.h"
 #include <boat/catalogs.hpp>
 #include <boat/commands.hpp>
-#include "db.h"
 
 boat::db::catalog& get_catalog(catalog_map& cats, std::string const& address)
 {

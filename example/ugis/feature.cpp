@@ -1,11 +1,11 @@
 // Andrew Naplavkov
 
+#include "feature.h"
 #include <QDebug>
 #include <boat/db/io.hpp>
 #include <boat/gui/describe.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
-#include "feature.h"
 #include "tree.h"
 #include "viewport.h"
 

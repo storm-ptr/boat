@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include "sql_view.h"
 #include <QBoxLayout>
 #include <QFontDatabase>
 #include <QLineEdit>
@@ -10,7 +11,6 @@
 #include <boat/db/command.hpp>
 #include <boat/db/io.hpp>
 #include "db.h"
-#include "sql_view.h"
 
 namespace {
 

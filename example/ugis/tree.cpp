@@ -1,12 +1,12 @@
 // Andrew Naplavkov
 
+#include "tree.h"
 #include <QDir>
 #include <QPen>
 #include <QSaveFile>
 #include <boat/detail/string.hpp>
 #include <boat/detail/uri.hpp>
 #include <boat/gui/scene_json.hpp>
-#include "tree.h"
 
 namespace {
 

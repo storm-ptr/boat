@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include "main_window.h"
 #include <QCoreApplication>
 #include <QFontDatabase>
 #include <QPlainTextEdit>
@@ -7,7 +8,6 @@
 #include <QSplitter>
 #include <QTabWidget>
 #include <numbers>
-#include "main_window.h"
 #include "map_view.h"
 #include "sql_view.h"
 #include "tree_view.h"

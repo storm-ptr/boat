@@ -1,8 +1,8 @@
 // Andrew Naplavkov
 
+#include "copy_layer.h"
 #include <QDebug>
 #include <boat/db/catalog.hpp>
-#include "copy_layer.h"
 #include "db.h"
 #include "tree.h"
 

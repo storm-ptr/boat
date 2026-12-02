@@ -1,0 +1,8 @@
+BasedOnStyle: Chromium
+AccessModifierOffset: -4
+AlignAfterOpenBracket: AlwaysBreak
+BinPackArguments: false
+BreakBeforeBraces: Stroustrup
+BreakConstructorInitializers: BeforeComma
+IndentWidth: 4
+Standard: Latest

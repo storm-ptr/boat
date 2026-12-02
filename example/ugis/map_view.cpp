@@ -1,12 +1,12 @@
 // Andrew Naplavkov
 
+#include "map_view.h"
 #include <QMainWindow>
 #include <QScopeGuard>
 #include <QStatusBar>
 #include <QtEvents>
 #include <boat/gui/caches/lru.hpp>
 #include <boat/gui/qt.hpp>
-#include "map_view.h"
 #include "tree.h"
 
 namespace geo = boat::geometry;
