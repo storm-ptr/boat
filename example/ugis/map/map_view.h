@@ -24,6 +24,7 @@ public:
 
 protected:
     void contextMenuEvent(QContextMenuEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
     void leaveEvent(QEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -33,21 +34,35 @@ protected:
     void wheelEvent(QWheelEvent*) override;
 
 private:
-    static constexpr auto query_limit = 512;
+    using point = boat::geometry::geographic::point;
 
-    static std::optional<boat::gui::view> bounded(boat::gui::view);
-    void center_on(boat::geometry::geographic::point const&);
+    struct pan {
+        QPoint pos;
+        bool active;
+    };
+
+    struct ruler {
+        boat::geometry::geographic::segment line;
+        bool tracking;
+    };
+
+    struct selection;
+
+    void center_on(point const&);
     void clear_identify();
-    QString coordinate_text(QPointF cursor) const;
+    static QString coordinate_text(point const&);
     void draw_highlight(QPainter&) const;
+    void draw_ruler(QPainter&) const;
     void identify(QPointF cursor, viewport);
     void init_panel();
     void locate(boat::geometry::geographic::variant const&);
+    void pan_to(QPoint);
+    std::optional<point> point_at(QPointF) const;
     void redraw();
     void schedule_paint();
     void show_feature(std::optional<feature>);
     void update_cursor();
-    void update_status(QPointF cursor);
+    void track_cursor(std::optional<point>, bool finish = false);
     void watch_task(QFuture<void>);
 
     std::shared_ptr<boat::gui::caches::cache> cache_;
@@ -62,8 +77,8 @@ private:
     boat::gui::view map_;
     QTimer map_timer_;
 
-    std::optional<QPoint> panning_pos_;
-    struct selection;
+    std::optional<pan> pan_;
+    std::optional<ruler> ruler_;
     selection* panel_{};
     task_group query_tasks_{1};
     task_group render_tasks_{1};

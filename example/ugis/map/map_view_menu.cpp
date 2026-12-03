@@ -17,12 +17,11 @@ namespace geo = boat::geometry;
 
 namespace {
 
-void save_png(
-    QString const& path,
-    QPixmap const& image,
-    geo::matrix const& mat,
-    geo::srs::proj4 const& crs)
+void save_png(QString const& path, QPixmap const& image, viewport const& vp)
 {
+    auto const& [v, ext] = vp;
+    auto crs = geo::ortho(v.center);
+    auto mat = geo::affine(ext, v.center, v.resolution, crs);
     boat::check(image.save(path), "save png");
     auto ds = boat::gdal::open(path.toUtf8().constData());
     auto px = 1. / image.devicePixelRatio();
@@ -45,34 +44,31 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
 {
     auto menu = QMenu{this};
     auto pos = event->pos();
-    auto text = coordinate_text(pos);
-    if (!text.isEmpty() && std::ranges::any_of(leaves_, [](auto& l) {
-            return !l.theme.layer.raster;
-        }))
+    auto p = point_at(pos);
+    if (p && std::ranges::any_of(
+                 leaves_, [](auto& l) { return !l.theme.layer.raster; }))
         menu.addAction("identify feature", this, [this, pos, vp = view()] {
             identify(pos, vp);
         });
+    auto measure = p ? menu.addAction("measure from here") : nullptr;
     menu.addAction("save map as PNG", this, [this] {
         auto path = QFileDialog::getSaveFileName(this, {}, {}, "PNG (*.png)");
         if (path.isEmpty())
             return;
         try {
-            auto crs = geo::ortho(map_.center);
-            auto mat = geo::affine(
-                {width(), height()}, map_.center, map_.resolution, crs);
-            save_png(
-                ensure_extension(std::move(path), ".png"), grab(), mat, crs);
+            save_png(ensure_extension(std::move(path), ".png"), grab(), view());
         }
         catch (std::exception const& e) {
             QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));
         }
     });
-    if (!text.isEmpty())
-        menu.addAction("copy coordinates", this, [text] {
-            QGuiApplication::clipboard()->setText(text);
+    if (p)
+        menu.addAction("copy coordinates", this, [p = *p] {
+            QGuiApplication::clipboard()->setText(coordinate_text(p));
         });
     menu.addAction("cache statistics in log", this, [this] {
         auto now = cache_->stats();
+        auto prev = std::exchange(last_cache_report_, now);
         auto summary = [](size_t requests, size_t misses) {
             auto rate =
                 requests ? QString::asprintf("%.1f%%", 100. * misses / requests)
@@ -82,10 +78,13 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
         qInfo().noquote().nospace()
             << "cache misses/requests | total: "
             << summary(now.requests, now.misses) << " | since last: "
-            << summary(
-                   now.requests - last_cache_report_.requests,
-                   now.misses - last_cache_report_.misses);
-        last_cache_report_ = now;
+            << summary(now.requests - prev.requests, now.misses - prev.misses);
     });
-    menu.exec(event->globalPos());
+    if (auto action = menu.exec(event->globalPos());
+        action && action == measure) {
+        ruler_ = ruler{{*p, *p}, true};
+        setFocus();
+        update_cursor();
+        update();
+    }
 }

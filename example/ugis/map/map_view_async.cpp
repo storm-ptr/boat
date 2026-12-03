@@ -12,6 +12,8 @@ using point = geo::geographic::point;
 
 namespace {
 
+constexpr auto query_limit = 512;
+
 constexpr auto first_point = [](this auto&& self,
                                 auto const& v) -> std::optional<point> {
     if constexpr (geo::point<decltype(v)>)

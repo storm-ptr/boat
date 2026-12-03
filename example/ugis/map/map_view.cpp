@@ -1,6 +1,7 @@
 // Andrew Naplavkov
 
 #include "map_view.h"
+#include <QApplication>
 #include <QMainWindow>
 #include <QScopeGuard>
 #include <QStatusBar>
@@ -19,6 +20,17 @@ constexpr auto lat_max = 85.;
 constexpr auto res_min = 0.5972;
 constexpr auto res_max = 19'567.88;
 
+std::optional<boat::gui::view> bounded(boat::gui::view v)
+{
+    for (auto x : {v.center.x(), v.center.y(), v.resolution})
+        if (!std::isfinite(x))
+            return {};
+    v.center =
+        geo::wrap({v.center.x(), std::clamp(v.center.y(), -lat_max, lat_max)});
+    v.resolution = std::clamp(v.resolution, res_min, res_max);
+    return v;
+}
+
 auto unproject(viewport const& vp, QPointF cursor)
 {
     return [=, tf = geo::transformation(geo::ortho(vp.view.center))](auto res) {
@@ -34,6 +46,7 @@ map_view::map_view(QWidget* parent)
     : QWidget(parent), cache_(std::make_shared<boat::gui::caches::lru>(2'000))
 {
     init_panel();
+    setFocusPolicy(Qt::ClickFocus);
     setMouseTracking(true);
     setAttribute(Qt::WA_OpaquePaintEvent);
     img_timer_.setSingleShot(true);
@@ -44,20 +57,39 @@ map_view::map_view(QWidget* parent)
 
 map_view::~map_view() = default;
 
+void map_view::keyPressEvent(QKeyEvent* event)
+{
+    if (event->key() != Qt::Key_Escape || !ruler_)
+        return QWidget::keyPressEvent(event);
+    ruler_.reset();
+    update_cursor();
+    update();
+}
+
 void map_view::leaveEvent(QEvent*)
 {
-    if (auto mw = qobject_cast<QMainWindow*>(window()))
-        mw->statusBar()->clearMessage();
+    track_cursor({});
 }
 
 void map_view::mouseMoveEvent(QMouseEvent* event)
 {
-    auto const& [mid, res] = map_;
-    auto pos = event->pos();
-    auto guard = qScopeGuard([&] { update_status(pos); });
-    if (!panning_pos_)
+    pan_to(event->pos());
+    track_cursor(point_at(event->position()));
+}
+
+void map_view::pan_to(QPoint pos)
+{
+    if (!pan_ || pan_->pos == pos)
         return;
-    auto delta = pos - *std::exchange(panning_pos_, pos);
+    auto delta = pos - pan_->pos;
+    if (!pan_->active) {
+        if (delta.manhattanLength() < QApplication::startDragDistance())
+            return;
+        pan_->active = true;
+        update_cursor();
+    }
+    pan_->pos = pos;
+    auto const& [mid, res] = map_;
     auto tf = geo::transformation(geo::ortho(mid));
     auto fwd = geo::transform(geo::forward(tf));
     auto xy = fwd(mid);
@@ -69,33 +101,31 @@ void map_view::mouseMoveEvent(QMouseEvent* event)
                   std::cos(mid.y() * boat::numbers::degree);
     auto flip = cursor && std::copysign(1., mid.y()) * cursor->y() > pole_y;
     auto dx = (flip ? delta.x() : -delta.x()) * res;
-    auto dy = delta.y() * res;
-    auto ll =
-        geo::transform(geo::backward(tf))(point(xy->x() + dx, xy->y() + dy));
-    if (ll)
+    if (auto ll = geo::transform(geo::backward(tf))(
+            point{xy->x() + dx, xy->y() + delta.y() * res}))
         center_on(*ll);
 }
 
 void map_view::center_on(point const& p)
 {
-    query_tasks_.request_stop();
-    map_ = bounded({p, map_.resolution}).value_or(map_);
-    schedule_paint();
+    set_view(bounded({p, map_.resolution}).value_or(map_));
 }
 
 void map_view::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() != Qt::LeftButton)
         return;
-    panning_pos_ = event->pos();
-    setCursor(Qt::ClosedHandCursor);
+    pan_ = pan{event->pos(), !ruler_ || !ruler_->tracking};
+    update_cursor();
 }
 
 void map_view::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (event->button() != Qt::LeftButton)
+    if (event->button() != Qt::LeftButton || !pan_)
         return;
-    panning_pos_.reset();
+    pan_to(event->pos());
+    track_cursor(point_at(event->position()), !pan_->active);
+    pan_.reset();
     update_cursor();
 }
 
@@ -105,7 +135,10 @@ void map_view::paintEvent(QPaintEvent*)
     auto const& [img_mid, img_res] = img_view_;
     auto art = QPainter{this};
     art.fillRect(rect(), Qt::white);
-    auto guard = qScopeGuard([&] { draw_highlight(art); });
+    auto guard = qScopeGuard([&] {
+        draw_highlight(art);
+        draw_ruler(art);
+    });
     if (img_.isNull())
         return;
     if (boost::geometry::equals(img_mid, mid) && img_res == res &&
@@ -147,17 +180,25 @@ void map_view::set_leaves(std::vector<leaf> leaves)
     schedule_paint();
 }
 
-QString map_view::coordinate_text(QPointF cursor) const
+std::optional<point> map_view::point_at(QPointF cursor) const
 {
-    if (auto ll = unproject(view(), cursor)(map_.resolution))
-        return QString::asprintf("lon: %.6f, lat: %.6f", ll->x(), ll->y());
-    return {};
+    return unproject(view(), cursor)(map_.resolution);
 }
 
-void map_view::update_status(QPointF cursor)
+QString map_view::coordinate_text(point const& p)
+{
+    return QString::asprintf("lon: %.6f, lat: %.6f", p.x(), p.y());
+}
+
+void map_view::track_cursor(std::optional<point> p, bool finish)
 {
     if (auto mw = qobject_cast<QMainWindow*>(window()))
-        mw->statusBar()->showMessage(coordinate_text(cursor));
+        mw->statusBar()->showMessage(p ? coordinate_text(*p) : QString{});
+    if (p && ruler_ && ruler_->tracking) {
+        ruler_->line.second = *p;
+        ruler_->tracking = !finish;
+        update();
+    }
 }
 
 viewport map_view::view() const
@@ -173,7 +214,11 @@ void map_view::watch_task(QFuture<void> fut)
 
 void map_view::update_cursor()
 {
-    if (!panning_pos_)
+    if (pan_ && pan_->active)
+        setCursor(Qt::ClosedHandCursor);
+    else if (ruler_ && ruler_->tracking)
+        setCursor(Qt::CrossCursor);
+    else
         setCursor(
             query_tasks_.busy() || render_tasks_.busy() ? Qt::BusyCursor
                                                         : Qt::ArrowCursor);
@@ -189,17 +234,6 @@ void map_view::set_view(boat::gui::view const& v)
     schedule_paint();
 }
 
-std::optional<boat::gui::view> map_view::bounded(boat::gui::view v)
-{
-    for (auto x : {v.center.x(), v.center.y(), v.resolution})
-        if (!std::isfinite(x))
-            return {};
-    v.center =
-        geo::wrap({v.center.x(), std::clamp(v.center.y(), -lat_max, lat_max)});
-    v.resolution = std::clamp(v.resolution, res_min, res_max);
-    return v;
-}
-
 void map_view::wheelEvent(QWheelEvent* event)
 {
     auto const& [mid, res] = map_;
@@ -210,8 +244,6 @@ void map_view::wheelEvent(QWheelEvent* event)
     auto a = ll(res), b = ll(next.resolution);
     if (a && b)
         next.center = {mid.x() + a->x() - b->x(), mid.y() + a->y() - b->y()};
-    query_tasks_.request_stop();
-    map_ = bounded(next).value_or(map_);
-    schedule_paint();
-    update_status(pos);
+    set_view(bounded(next).value_or(map_));
+    track_cursor(point_at(pos));
 }
