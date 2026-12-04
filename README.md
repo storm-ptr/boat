@@ -1,4 +1,4 @@
-<img width="1214" height="789" alt="ugis2" src="https://github.com/user-attachments/assets/19899d42-95cb-49f2-8133-27a001a7eb9d" />
+<img width="1214" height="787" alt="ugis" src="https://github.com/user-attachments/assets/a87e4997-34e6-4a23-901a-00b66f4e671b" />
 
 [![Ubuntu](https://github.com/storm-ptr/boat/actions/workflows/ubuntu.yml/badge.svg)](https://github.com/storm-ptr/boat/actions/workflows/ubuntu.yml)
 [![Windows](https://github.com/storm-ptr/boat/actions/workflows/windows.yml/badge.svg)](https://github.com/storm-ptr/boat/actions/workflows/windows.yml)
