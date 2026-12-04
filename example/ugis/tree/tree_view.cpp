@@ -15,7 +15,11 @@ tree_view::tree_view(map_view& map, sql_handler open_sql, QWidget* parent)
     setAcceptDrops(true);
     setHeaderHidden(true);
     auto sync = [this] { map_.set_leaves(model_.checked_leaves()); };
-    connect(&model_, &tree_model::dataChanged, &map, sync);
+    auto changed = [sync](auto const&, auto const&, auto const& roles) {
+        if (roles.empty() || roles.contains(Qt::CheckStateRole))
+            sync();
+    };
+    connect(&model_, &tree_model::dataChanged, &map, changed);
     connect(&model_, &tree_model::rowsInserted, &map, sync);
     connect(&model_, &tree_model::rowsRemoved, &map, sync);
     connect(&model_, &tree_model::modelReset, &map, sync);

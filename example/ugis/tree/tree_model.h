@@ -66,6 +66,7 @@ public:
 
 private:
     void finish_fetch(QPersistentModelIndex, std::optional<tree_ptrs>);
+    void insert_children(QModelIndex const&, int row, std::span<tree_ptr>);
     void on_pasted(QPersistentModelIndex, leaf const&);
     tree* to_tree(QModelIndex const&) const;
 

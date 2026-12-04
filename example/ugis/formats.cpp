@@ -43,10 +43,8 @@ std::optional<layer_file> select_layer_file(QWidget* parent, bool raster)
     if (path.isEmpty() || it == formats.end())
         return {};
     auto& drv = it->second;
-    auto ext = QString::fromStdString(drv.extensions).section(' ', 0, 0);
-    return layer_file{
-        ensure_extension(std::move(path), '.' + ext),
-        QString::fromStdString(drv.short_name)};
+    ensure_extension(path, QString::fromStdString(drv.extensions));
+    return layer_file{std::move(path), QString::fromStdString(drv.short_name)};
 }
 
 QString open_filter()
@@ -61,9 +59,11 @@ QString open_filter()
     return list.join(";;");
 }
 
-QString ensure_extension(QString path, QString const& extension)
+void ensure_extension(QString& path, QString const& extensions)
 {
-    if (!path.endsWith(extension, Qt::CaseInsensitive))
-        path += extension;
-    return path;
+    auto exts = extensions.split(' ');
+    for (auto& ext : exts)
+        if (path.endsWith('.' + ext, Qt::CaseInsensitive))
+            return;
+    path += '.' + exts[0];
 }

@@ -19,21 +19,20 @@ auto hit_test(QRectF area, leaf const& l, auto const& fwd)
 {
     auto empty = QImage{area.size().toSize(), QImage::Format_Alpha8};
     empty.fill(0);
-    return
-        [&fwd, area, empty, pen = l.pen(), brush = l.brush()](auto const& ll) {
-            auto xy = fwd(ll);
-            if (!xy)
-                return false;
-            auto mask = empty;
-            auto art = QPainter{&mask};
-            art.setRenderHint(QPainter::Antialiasing);
-            art.translate(-area.topLeft());
-            art.setPen(pen);
-            art.setBrush(brush);
-            boat::gui::draw_geometry(art)(*xy);
-            art.end();
-            return mask != empty;
-        };
+    return [=, &fwd, pen = l.pen(), brush = l.brush()](auto const& ll) {
+        auto xy = fwd(ll);
+        if (!xy)
+            return false;
+        auto mask = empty;
+        auto art = QPainter{&mask};
+        art.setRenderHint(QPainter::Antialiasing);
+        art.translate(-area.topLeft());
+        art.setPen(pen);
+        art.setBrush(brush);
+        boat::gui::draw_geometry(art)(*xy);
+        art.end();
+        return mask != empty;
+    };
 }
 
 auto footprint(QRectF area, double width)

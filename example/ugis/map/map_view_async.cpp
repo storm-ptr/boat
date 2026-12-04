@@ -7,11 +7,10 @@
 #include "tree/tree.h"
 
 namespace geo = boat::geometry;
+using boat::gui::layer_query;
 using point = geo::geographic::point;
 
 namespace {
-
-constexpr auto query_limit = 512;
 
 constexpr auto first_point = [](this auto&& self,
                                 auto const& v) -> std::optional<point> {
@@ -66,10 +65,12 @@ void map_view::identify(QPointF cursor, viewport vp)
     clear_identify();
     watch_task(query_tasks_.run([=, leaves = leaves_](auto tok) {
         auto hit = identify_feature(
-            leaves, cursor, vp, cache_.get(), query_limit, tok);
+            leaves, cursor, vp, cache_.get(), layer_query::default_limit, tok);
         post(this, [this, tok, hit = std::move(hit)] mutable {
-            if (!tok.stop_requested())
-                show_feature(std::move(hit));
+            if (tok.stop_requested())
+                return;
+            set_feature(std::move(hit));
+            panel()->show();
         });
     }));
 }
@@ -108,11 +109,10 @@ void map_view::redraw()
         auto cats = catalog_map{};
         auto crs = geo::ortho(view.center);
         auto mat = geo::affine(ext, view.center, view.resolution, crs);
-        auto query = boat::gui::layer_query{
+        auto query = layer_query{
             .cache = cache_,
             .footprint = geo::geographic_interpolate(
                 ext, mat, crs, view.resolution * boat::tile::half_size),
-            .limit = query_limit,
             .stop = tok};
         auto img = QImage{ext.x(), ext.y(), QImage::Format_RGBA8888};
         img.fill(Qt::white);

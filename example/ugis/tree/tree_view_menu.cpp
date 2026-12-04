@@ -32,6 +32,10 @@ void tree_view::add_style_actions(
                 model_.set_style(idx, field, color.rgba());
         });
     };
+    if (l.theme.fill)
+        menu.addAction("clear fill", this, [this, idx] {
+            model_.set_style(idx, &theme::fill, std::nullopt);
+        });
     add_color("filling color", l.brush().color(), &theme::fill);
     add_color("outline color", l.pen().color(), &theme::color);
     menu.addAction(
@@ -50,7 +54,7 @@ void tree_view::save_scene()
     auto path = save_file(this, scene_filter, scene_path_);
     if (path.isEmpty())
         return;
-    path = ensure_extension(std::move(path), ".ugis");
+    ensure_extension(path, "ugis");
     auto scene = model_.get_scene();
     scene.view = map_.view().view;
     if (write_scene(path, scene))

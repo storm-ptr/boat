@@ -11,12 +11,14 @@
 namespace boat::gui {
 
 struct layer_query {
+    static constexpr auto default_limit = 512;
+
     std::shared_ptr<caches::cache> cache;
     size_t cache_key;  ///< Unique within the cache.
     db::layer layer;
     catalog_getter catalog;
     geometry::geographic::grid footprint;
-    int limit = 512;
+    int limit = default_limit;
     std::stop_token stop;
 };
 

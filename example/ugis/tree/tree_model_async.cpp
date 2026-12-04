@@ -19,6 +19,7 @@ tree_ptrs fetch_children(boat::db::source const& src)
     for (auto& lyr : cat->layers())
         ret.push_back(std::make_unique<tree>(
             leaf{{.layer = lyr, .hidden = true}, src.address}));
+    std::ranges::sort(ret, {}, &tree::name);
     qInfo() << "fetched" << ret.size() << "items from" << src.source_name;
     return ret;
 }

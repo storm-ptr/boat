@@ -10,8 +10,6 @@
 #include "task_group.h"
 #include "viewport.h"
 
-struct leaf;
-
 class map_view : public QWidget {
 public:
     explicit map_view(QWidget* parent = nullptr);
@@ -52,6 +50,7 @@ private:
     void clear_identify();
     static QString coordinate_text(point const&);
     void draw_highlight(QPainter&) const;
+    void draw_map(QPainter&) const;
     void draw_ruler(QPainter&) const;
     void identify(QPointF cursor, viewport);
     void init_panel();
@@ -61,7 +60,7 @@ private:
     void redraw();
     void save_png();
     void schedule_paint();
-    void show_feature(std::optional<feature>);
+    void set_feature(std::optional<feature>);
     void update_cursor();
     void track_cursor(std::optional<point>, bool finish = false);
     void watch_task(QFuture<void>);

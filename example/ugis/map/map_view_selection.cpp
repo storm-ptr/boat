@@ -48,25 +48,39 @@ QWidget* map_view::panel() const
 void map_view::clear_identify()
 {
     query_tasks_.request_stop();
-    hit_.reset();
-    panel_->setWindowTitle({});
-    panel_->fields.clear();
-    update();
+    if (hit_)
+        set_feature({});
 }
 
-void map_view::show_feature(std::optional<feature> hit)
+void map_view::set_leaves(std::vector<leaf> leaves)
+{
+    query_tasks_.request_stop();
+    if (hit_) {
+        auto key = leaves_[hit_->leaf_index].cache_key;
+        auto it = std::ranges::find(leaves, key, &leaf::cache_key);
+        if (it == leaves.end())
+            set_feature({});
+        else
+            hit_->leaf_index = it - leaves.begin();
+    }
+    leaves_ = std::move(leaves);
+    schedule_paint();
+}
+
+void map_view::set_feature(std::optional<feature> hit)
 {
     hit_ = std::move(hit);
     panel_->setWindowTitle(
         hit_ ? leaves_[hit_->leaf_index].name() : "identify feature");
     auto& fields = panel_->fields;
-    fields.setPlainText(hit_ ? hit_->attributes : "no features found");
-    auto end = fields.textCursor();
-    end.movePosition(QTextCursor::End);
-    fields.setFixedHeight(
-        fields.cursorRect(end).bottom() + 2 +
-        fields.style()->pixelMetric(QStyle::PM_ScrollBarExtent));
-    panel_->show();
+    fields.setPlainText(hit_ ? hit_->attributes : "no selection");
+    if (hit_ || panel_->isHidden()) {
+        auto end = fields.textCursor();
+        end.movePosition(QTextCursor::End);
+        fields.setFixedHeight(
+            fields.cursorRect(end).bottom() + 2 +
+            fields.style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    }
     update();
 }
 

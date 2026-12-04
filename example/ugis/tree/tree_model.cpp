@@ -52,11 +52,8 @@ bool tree_model::can_refresh(QModelIndex const& idx) const
 
 void tree_model::mount(boat::db::source const& val)
 {
-    auto row = rowCount();
-    beginInsertRows({}, row, row);
-    root_->children.push_back(
-        std::make_unique<tree>(branch{named_source(val)}, root_.get()));
-    endInsertRows();
+    auto ch = std::make_unique<tree>(branch{named_source(val)});
+    insert_children({}, rowCount(), {&ch, 1});
 }
 
 void tree_model::unmount(QModelIndex const& idx)
@@ -70,10 +67,7 @@ void tree_model::refresh(QModelIndex const& idx)
     if (!can_refresh(idx))
         return;
     item<branch>(idx)->state = branch_state::blank;
-    if (auto count = rowCount(idx))
-        removeRows(0, count, idx);
-    else
-        Q_EMIT dataChanged(idx, idx);
+    fetchMore(idx);
 }
 
 void tree_model::set_scene(boat::gui::scene const& scene)
@@ -86,20 +80,10 @@ void tree_model::set_scene(boat::gui::scene const& scene)
 
 QVariant tree_model::data(QModelIndex const& idx, int role) const
 {
-    if (!idx.isValid())
-        return {};
-    switch (role) {
-        case Qt::DisplayRole:
-        case Qt::EditRole:
-            if (auto l = item<leaf>(idx))
-                return l->name();
-            return QString::fromStdString(
-                item<branch>(idx)->source.source_name);
-        case Qt::CheckStateRole:
-            if (auto l = item<leaf>(idx))
-                return l->theme.hidden ? Qt::Unchecked : Qt::Checked;
-            break;
-    }
+    if (idx.isValid() && (role == Qt::DisplayRole || role == Qt::EditRole))
+        return to_tree(idx)->name();
+    if (auto l = item<leaf>(idx); l && role == Qt::CheckStateRole)
+        return l->theme.hidden ? Qt::Unchecked : Qt::Checked;
     return {};
 }
 
@@ -117,10 +101,8 @@ bool tree_model::canFetchMore(QModelIndex const& parent) const
 Qt::ItemFlags tree_model::flags(QModelIndex const& idx) const
 {
     auto ret = QAbstractItemModel::flags(idx);
-    if (item<leaf>(idx))
-        ret |= Qt::ItemIsUserCheckable;
-    if (item<branch>(idx))
-        ret |= Qt::ItemIsEditable;
+    if (idx.isValid())
+        ret |= item<leaf>(idx) ? Qt::ItemIsUserCheckable : Qt::ItemIsEditable;
     return ret;
 }
 
@@ -175,61 +157,10 @@ bool tree_model::setData(
     return true;
 }
 
-bool tree_model::removeRows(int position, int rows, QModelIndex const& parent)
-{
-    if (rows <= 0)
-        return true;
-    auto& children = to_tree(parent)->children;
-    if (position < 0 || rows > std::ssize(children) - position)
-        return false;
-    beginRemoveRows(parent, position, position + rows - 1);
-    children.erase(
-        children.begin() + position, children.begin() + position + rows);
-    endRemoveRows();
-    return true;
-}
-
 void tree_model::copy_layer(QModelIndex const& idx)
 {
     if (auto l = item<leaf>(idx); l && !l->theme.layer.raster)
         clipboard_ = *l;
-}
-
-void tree_model::on_pasted(QPersistentModelIndex per, leaf const& l)
-{
-    if (auto b = item<branch>(per); !b || b->state != branch_state::ready)
-        return;
-    auto ptr = to_tree(per);
-    auto matches = [&lyr = l.theme.layer](auto const& child) {
-        auto l = std::get_if<leaf>(&child->data);
-        return l && l->theme.layer == lyr;
-    };
-    if (std::ranges::any_of(ptr->children, matches))
-        return;
-    auto row = rowCount(per);
-    beginInsertRows(per, row, row);
-    ptr->children.push_back(std::make_unique<tree>(l, ptr));
-    endInsertRows();
-}
-
-void tree_model::finish_fetch(
-    QPersistentModelIndex per,
-    std::optional<tree_ptrs> children)
-{
-    auto b = item<branch>(per);
-    if (!b || b->state != branch_state::fetching)
-        return;
-    b->state = children ? branch_state::ready : branch_state::blank;
-    if (!children || children->empty()) {
-        Q_EMIT dataChanged(per, per);
-        return;
-    }
-    auto ptr = to_tree(per);
-    for (auto& ch : *children)
-        ch->parent = ptr;
-    beginInsertRows(per, 0, static_cast<int>(children->size()) - 1);
-    ptr->children = std::move(*children);
-    endInsertRows();
 }
 
 void tree_model::request_stop()

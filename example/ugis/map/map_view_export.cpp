@@ -16,7 +16,7 @@ void map_view::save_png()
     if (path.isEmpty())
         return;
     try {
-        path = ensure_extension(std::move(path), ".png");
+        ensure_extension(path, "png");
         auto [v, ext] = view();
         auto crs = geo::ortho(v.center);
         auto mat = geo::affine(ext, v.center, v.resolution, crs);

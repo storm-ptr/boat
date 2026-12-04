@@ -42,12 +42,9 @@ boat::gui::group to_group(tree const& in)
 QString leaf::name() const
 {
     auto& lyr = theme.layer;
+    auto sep = lyr.schema_name.empty() ? "" : ".";
     return QString::fromStdString(boat::concat(
-        lyr.schema_name,
-        lyr.schema_name.empty() ? "" : ".",
-        lyr.table_name,
-        ".",
-        lyr.column_name));
+        lyr.schema_name, sep, lyr.table_name, ".", lyr.column_name));
 }
 
 QPen leaf::pen() const
@@ -58,6 +55,13 @@ QPen leaf::pen() const
 QBrush leaf::brush() const
 {
     return theme.fill ? QBrush{QColor::fromRgba(*theme.fill)} : QBrush{};
+}
+
+QString tree::name() const
+{
+    if (auto l = std::get_if<leaf>(&data))
+        return l->name();
+    return QString::fromStdString(std::get<branch>(data).source.source_name);
 }
 
 boat::db::source named_source(boat::db::source source, std::string fallback)

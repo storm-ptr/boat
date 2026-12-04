@@ -32,6 +32,8 @@ struct tree {
     std::variant<branch, leaf> data;
     tree* parent{};
     tree_ptrs children;
+
+    QString name() const;
 };
 
 boat::db::source named_source(

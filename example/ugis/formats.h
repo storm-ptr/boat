@@ -25,6 +25,6 @@ QString save_file(
     QString const& path = {},
     QString* selected = nullptr);
 
-QString ensure_extension(QString path, QString const& extension);
+void ensure_extension(QString& path, QString const& extensions);
 
 #endif  // FORMATS_H
