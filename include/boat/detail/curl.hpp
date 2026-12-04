@@ -70,7 +70,7 @@ private:
 
         void operator()(CURL* easy) const
         {
-            if (multi && easy)
+            if (multi)
                 curl_multi_remove_handle(multi, easy);
             curl_easy_cleanup(easy);
         }

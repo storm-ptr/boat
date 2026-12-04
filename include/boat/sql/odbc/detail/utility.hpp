@@ -22,8 +22,6 @@ struct deleter {
             SQLEndTran(SQL_HANDLE_DBC, h, SQL_ROLLBACK);
             SQLDisconnect(h);
         }
-        if constexpr (SQL_HANDLE_STMT == type)
-            SQLFreeStmt(h, SQL_CLOSE);
         SQLFreeHandle(type, h);
     }
 };

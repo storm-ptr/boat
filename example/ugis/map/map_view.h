@@ -6,10 +6,10 @@
 #include <QTimer>
 #include <QWidget>
 #include <boat/gui/caches/cache.hpp>
+#include "feature.h"
 #include "task_group.h"
 #include "viewport.h"
 
-struct feature;
 struct leaf;
 
 class map_view : public QWidget {
@@ -55,31 +55,34 @@ private:
     void draw_ruler(QPainter&) const;
     void identify(QPointF cursor, viewport);
     void init_panel();
-    void locate(boat::geometry::geographic::variant const&);
+    void locate_selection();
     void pan_to(QPoint);
     std::optional<point> point_at(QPointF) const;
     void redraw();
+    void save_png();
     void schedule_paint();
     void show_feature(std::optional<feature>);
     void update_cursor();
     void track_cursor(std::optional<point>, bool finish = false);
     void watch_task(QFuture<void>);
 
+    std::vector<leaf> leaves_;
     std::shared_ptr<boat::gui::caches::cache> cache_;
     boat::gui::caches::cache_stats last_cache_report_;
-
-    QImage img_;
-    boat::gui::view img_view_;
-    QTimer img_timer_;
-
-    std::vector<leaf> leaves_;
 
     boat::gui::view map_;
     QTimer map_timer_;
 
+    QImage img_;
+    QTimer img_timer_;
+    boat::gui::view img_view_;
+
     std::optional<pan> pan_;
     std::optional<ruler> ruler_;
+
+    std::optional<feature> hit_;
     selection* panel_{};
+
     task_group query_tasks_{1};
     task_group render_tasks_{1};
 };

@@ -3,7 +3,6 @@
 #include <boat/gui/fetch.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
-#include "feature.h"
 #include "map_view.h"
 #include "tree/tree.h"
 
@@ -91,10 +90,11 @@ void map_view::locate(leaf l)
     }));
 }
 
-void map_view::locate(geo::geographic::variant const& geom)
+void map_view::locate_selection()
 {
-    if (auto p = first_point(geom))
-        center_on(*p);
+    if (hit_)
+        if (auto p = first_point(hit_->geom))
+            center_on(*p);
 }
 
 void map_view::redraw()
