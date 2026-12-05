@@ -22,7 +22,6 @@ public:
 
 protected:
     void contextMenuEvent(QContextMenuEvent*) override;
-    void keyPressEvent(QKeyEvent*) override;
     void leaveEvent(QEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
@@ -33,16 +32,6 @@ protected:
 
 private:
     using point = boat::geometry::geographic::point;
-
-    struct pan {
-        QPoint pos;
-        bool active;
-    };
-
-    struct ruler {
-        boat::geometry::geographic::segment line;
-        bool tracking;
-    };
 
     struct selection;
 
@@ -62,7 +51,7 @@ private:
     void schedule_paint();
     void set_feature(std::optional<feature>);
     void update_cursor();
-    void track_cursor(std::optional<point>, bool finish = false);
+    void track_cursor(std::optional<point>);
     void watch_task(QFuture<void>);
 
     std::vector<leaf> leaves_;
@@ -76,8 +65,8 @@ private:
     QTimer img_timer_;
     boat::gui::view img_view_;
 
-    std::optional<pan> pan_;
-    std::optional<ruler> ruler_;
+    std::optional<QPoint> pan_;
+    boat::geometry::geographic::linestring ruler_;
 
     std::optional<feature> hit_;
     selection* panel_{};

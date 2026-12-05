@@ -1,6 +1,5 @@
 // Andrew Naplavkov
 
-#include <QApplication>
 #include <QtEvents>
 #include <boat/geometry/raster.hpp>
 #include "map_view.h"
@@ -37,15 +36,6 @@ auto unproject(viewport const& vp, QPointF cursor)
 
 }  // namespace
 
-void map_view::keyPressEvent(QKeyEvent* event)
-{
-    if (event->key() != Qt::Key_Escape || !ruler_)
-        return QWidget::keyPressEvent(event);
-    ruler_.reset();
-    update_cursor();
-    update();
-}
-
 void map_view::leaveEvent(QEvent*)
 {
     track_cursor({});
@@ -59,16 +49,9 @@ void map_view::mouseMoveEvent(QMouseEvent* event)
 
 void map_view::pan_to(QPoint pos)
 {
-    if (!pan_ || pan_->pos == pos)
+    if (!pan_ || *pan_ == pos)
         return;
-    auto delta = pos - pan_->pos;
-    if (!pan_->active) {
-        if (delta.manhattanLength() < QApplication::startDragDistance())
-            return;
-        pan_->active = true;
-        update_cursor();
-    }
-    pan_->pos = pos;
+    auto delta = pos - std::exchange(*pan_, pos);
     auto const& [mid, res] = map_;
     auto tf = geo::transformation(geo::ortho(mid));
     auto fwd = geo::transform(geo::forward(tf));
@@ -95,7 +78,7 @@ void map_view::mousePressEvent(QMouseEvent* event)
 {
     if (event->button() != Qt::LeftButton)
         return;
-    pan_ = pan{event->pos(), !ruler_ || !ruler_->tracking};
+    pan_ = event->pos();
     update_cursor();
 }
 
@@ -104,7 +87,7 @@ void map_view::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton || !pan_)
         return;
     pan_to(event->pos());
-    track_cursor(point_at(event->position()), !pan_->active);
+    track_cursor(point_at(event->position()));
     pan_.reset();
     update_cursor();
 }

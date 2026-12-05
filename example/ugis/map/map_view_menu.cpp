@@ -18,7 +18,6 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
         menu.addAction("identify feature", this, [this, pos, vp = view()] {
             identify(pos, vp);
         });
-    auto measure = p ? menu.addAction("measure from here") : nullptr;
     if (p)
         menu.addAction("copy coordinates", this, [p = *p] {
             QGuiApplication::clipboard()->setText(coordinate_text(p));
@@ -26,11 +25,24 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
     menu.addSeparator();
     if (hit_)
         menu.addAction("locate selection", this, &map_view::locate_selection);
-    if (ruler_)
+    if (!ruler_.empty())
         menu.addAction(
-            "locate ruler start", this, [this, p = ruler_->line.first] {
-                center_on(p);
-            });
+            "locate ruler start", this, [this] { center_on(ruler_.front()); });
+    if (p)
+        menu.addAction("add ruler point", this, [this, p = *p] {
+            ruler_.push_back(p);
+            update();
+        });
+    if (ruler_.size() > 1)
+        menu.addAction("remove last ruler point", this, [this] {
+            ruler_.pop_back();
+            update();
+        });
+    if (!ruler_.empty())
+        menu.addAction("clear ruler", this, [this] {
+            ruler_.clear();
+            update();
+        });
     menu.addSeparator();
     menu.addAction("save map as PNG", this, &map_view::save_png);
     menu.addAction("cache statistics in log", this, [this] {
@@ -47,10 +59,5 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
             << summary(now.requests, now.misses) << " | since last: "
             << summary(now.requests - prev.requests, now.misses - prev.misses);
     });
-    if (menu.exec(event->globalPos()) == measure && p) {
-        ruler_ = ruler{{*p, *p}, true};
-        setFocus();
-        update_cursor();
-        update();
-    }
+    menu.exec(event->globalPos());
 }

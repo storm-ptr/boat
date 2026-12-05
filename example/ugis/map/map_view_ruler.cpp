@@ -13,10 +13,7 @@ namespace {
 auto const geodesic =
     bg::strategies::line_interpolate::geographic<bg::strategy::karney>{};
 
-auto ruler_path(
-    viewport const& vp,
-    geo::geographic::segment const& line,
-    double length)
+auto ruler_path(viewport const& vp, geo::geographic::linestring const& line)
 {
     auto const& [v, ext] = vp;
     auto tf = geo::transformation(geo::ortho(v.center));
@@ -25,7 +22,8 @@ auto ruler_path(
 
     // Chord sagitta is about step^2 / (8R), or half a pixel.
     auto step = 2 * std::sqrt(boat::numbers::earth::mean_radius * v.resolution);
-    auto ret = QPainterPath{};
+    auto ret = std::pair{QPainterPath{}, 0.};
+    auto& [path, length] = ret;
     auto add =
         [&](this auto&& self, auto a, auto p, auto b, auto q, double meters)
         -> void {
@@ -38,15 +36,22 @@ auto ruler_path(
             self(mid, xy, b, q, meters * .5);
         }
         else if (p && q)
-            ret.lineTo(q->x(), q->y());
+            path.lineTo(q->x(), q->y());
         else if (q)
-            ret.moveTo(q->x(), q->y());
+            path.moveTo(q->x(), q->y());
     };
-    auto const& [a, b] = line;
-    auto start = screen(a);
-    if (start)
-        ret.moveTo(start->x(), start->y());
-    add(a, start, b, screen(b), length);
+    auto p = screen(line.front());
+    if (p)
+        path.moveTo(p->x(), p->y());
+    for (auto i = 1uz; i < line.size(); ++i) {
+        auto const& a = line[i - 1];
+        auto const& b = line[i];
+        auto q = screen(b);
+        auto meters = bg::distance(a, b, geodesic);
+        add(a, p, b, q, meters);
+        length += meters;
+        p = q;
+    }
     return ret;
 }
 
@@ -54,17 +59,17 @@ auto ruler_path(
 
 void map_view::draw_ruler(QPainter& art) const
 {
-    if (!ruler_)
+    if (ruler_.empty())
         return;
-    auto const& [a, b] = ruler_->line;
-    auto length = bg::distance(a, b, geodesic);
-    auto path = ruler_path(view(), ruler_->line, length);
+    auto [path, length] = ruler_path(view(), ruler_);
     if (!path.elementCount())
         return;
+    auto end = path.currentPosition().toPoint();
+    if (path.elementCount() == 1)
+        path.addEllipse(path.currentPosition(), 2, 2);
     art.setRenderHint(QPainter::Antialiasing);
     art.strokePath(path, QPen{Qt::white, 4});
     art.strokePath(path, QPen{Qt::black, 2});
-    auto end = path.currentPosition().toPoint();
     if (!rect().contains(end) && !path.intersects(QRectF{rect()}))
         return;
     auto text = length < 1000 ? QString::asprintf("%.0f m", length)

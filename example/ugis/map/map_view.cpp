@@ -68,15 +68,10 @@ QString map_view::coordinate_text(point const& p)
     return QString::asprintf("lon: %.6f, lat: %.6f", p.x(), p.y());
 }
 
-void map_view::track_cursor(std::optional<point> p, bool finish)
+void map_view::track_cursor(std::optional<point> p)
 {
     if (auto mw = qobject_cast<QMainWindow*>(window()))
         mw->statusBar()->showMessage(p ? coordinate_text(*p) : QString{});
-    if (p && ruler_ && ruler_->tracking) {
-        ruler_->line.second = *p;
-        ruler_->tracking = !finish;
-        update();
-    }
 }
 
 viewport map_view::view() const
@@ -92,10 +87,8 @@ void map_view::watch_task(QFuture<void> fut)
 
 void map_view::update_cursor()
 {
-    if (pan_ && pan_->active)
+    if (pan_)
         return setCursor(Qt::ClosedHandCursor);
-    if (ruler_ && ruler_->tracking)
-        return setCursor(Qt::CrossCursor);
     auto busy = query_tasks_.busy() || render_tasks_.busy();
     setCursor(busy ? Qt::BusyCursor : Qt::ArrowCursor);
 }
