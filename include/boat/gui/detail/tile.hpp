@@ -19,10 +19,10 @@ auto tiles(
     static constexpr auto d = {-1, 0, 1};
     auto ret = std::unordered_set<tile>{};
     auto tf = geo::transformation(crs);
-    auto fwd = geo::transform(geo::forward(tf), geo::backward(affine));
-    auto inv = geo::transform(geo::forward(affine), geo::backward(tf));
+    auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(affine));
+    auto px_to_ll = geo::transform(geo::forward(affine), geo::backward(tf));
     auto cx = ext.x() * .5, cy = ext.y() * .5;
-    auto px = inv(geo::geographic::segment{{cx, cy}, {cx + 1., cy + 1.}});
+    auto px = px_to_ll(geo::geographic::segment{{cx, cy}, {cx + 1., cy + 1.}});
     if (!px || points.empty())
         return ret;
     auto scale = length(*px) * numbers::inv_sqrt_2 / meters * tile::size;
@@ -32,7 +32,7 @@ auto tiles(
     auto nx = ext.x() / step + (ext.x() % step != 0);
     auto ny = ext.y() / step + (ext.y() % step != 0);
     for (auto& a : points) {
-        auto b = fwd(a);
+        auto b = ll_to_px(a);
         if (!b)
             continue;
         auto t = tile{.z = z, .y = int(k * b->y()), .x = int(k * b->x())};
@@ -54,7 +54,7 @@ auto tiles(
                 for (auto const& p :
                      boost::geometry::box_view{geo::geographic{}(t.rect(ext))} |
                          std::views::take(4))
-                    if ((b = inv(p)) && meters > distance(a, *b)) {
+                    if ((b = px_to_ll(p)) && meters > distance(a, *b)) {
                         queue.push(t);
                         break;
                     }

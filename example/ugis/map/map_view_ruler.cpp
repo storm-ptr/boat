@@ -18,7 +18,7 @@ auto ruler_path(viewport const& vp, geo::geographic::linestring const& line)
     auto const& [v, ext] = vp;
     auto tf = geo::transformation(geo::ortho(v.center));
     auto mat = geo::affine(ext, v.center, v.resolution, tf);
-    auto screen = geo::transform(geo::forward(tf), geo::backward(mat));
+    auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(mat));
 
     // Chord sagitta is about step^2 / (8R), or half a pixel.
     auto step = 2 * std::sqrt(boat::numbers::earth::mean_radius * v.resolution);
@@ -31,7 +31,7 @@ auto ruler_path(viewport const& vp, geo::geographic::linestring const& line)
         if (meters > limit) {
             auto mid = geo::geographic::point{};
             geodesic.line_interpolate(line).apply(a, b, .5, mid, meters);
-            auto xy = screen(mid);
+            auto xy = ll_to_px(mid);
             self(a, p, mid, xy, meters * .5);
             self(mid, xy, b, q, meters * .5);
         }
@@ -40,13 +40,13 @@ auto ruler_path(viewport const& vp, geo::geographic::linestring const& line)
         else if (q)
             path.moveTo(q->x(), q->y());
     };
-    auto p = screen(line.front());
+    auto p = ll_to_px(line.front());
     if (p)
         path.moveTo(p->x(), p->y());
     for (auto i = 1uz; i < line.size(); ++i) {
         auto const& a = line[i - 1];
         auto const& b = line[i];
-        auto q = screen(b);
+        auto q = ll_to_px(b);
         auto meters = bg::distance(a, b, geodesic);
         add(a, p, b, q, meters);
         length += meters;

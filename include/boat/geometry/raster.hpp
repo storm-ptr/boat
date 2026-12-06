@@ -46,15 +46,16 @@ geographic::grid geographic_interpolate(
     srs_spec auto const& crs,
     double meters)
 {
-    auto inv = transform(forward(mat), backward(transformation(crs)));
+    auto px_to_ll = transform(forward(mat), backward(transformation(crs)));
     auto x = ext.x() * .5, y = ext.y() * .5;
-    auto px = inv(geographic::segment{{x, y}, {x + 1., y + 1.}});
+    auto px = px_to_ll(geographic::segment{{x, y}, {x + 1., y + 1.}});
     if (!px)
         return {};
     auto area = 1LL * ext.x() * ext.y();
     auto n = size_t(area * .5 * std::pow(length(*px) / meters, 2)) + 1;
     auto mbr = geographic::box{{}, geographic{}(ext)};
-    auto points = inv(box_interpolate(mbr, size_t(2 * std::sqrt(n)) + 1, n));
+    auto points =
+        px_to_ll(box_interpolate(mbr, size_t(2 * std::sqrt(n)) + 1, n));
     if (!points)
         return {};
     auto ret = geographic::grid{};
@@ -76,7 +77,9 @@ geographic::grid geographic_interpolate(
 
 /// Boxes use crs coordinates; footprint keys are spacings in metres.
 /// Splits at the antimeridian and skips boxes touching the poles.
-auto make_boxes(geographic::grid const& footprint, srs_spec auto const& crs)
+std::vector<cartesian::box> make_boxes(
+    geographic::grid const& footprint,
+    srs_spec auto const& crs)
 {
     auto ret = std::vector<cartesian::box>{};
     auto fwd = transform(forward(transformation(crs)));

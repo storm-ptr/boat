@@ -39,10 +39,10 @@ auto draw_variant(
     auto ref = adl_ref{out};
     return overloaded{
         [=](vector const& in) {
-            auto fwd = geometry::transform(
+            auto ll_to_px = geometry::transform(
                 geometry::forward(geometry::transformation(out_crs)),
                 geometry::backward(out_affine));
-            if (auto g = fwd(in.geoms))
+            if (auto g = ll_to_px(in.geoms))
                 draw_geometry(ref)(*g);
         },
         [=](raster const& in) {

@@ -15,12 +15,12 @@ using box = geo::geographic::box;
 
 namespace {
 
-auto hit_test(QRectF area, leaf const& l, auto const& fwd)
+auto hit_test(QRectF area, leaf const& l, auto const& ll_to_px)
 {
     auto empty = QImage{area.size().toSize(), QImage::Format_Alpha8};
     empty.fill(0);
-    return [=, &fwd, pen = l.pen(), brush = l.brush()](auto const& ll) {
-        auto xy = fwd(ll);
+    return [=, &ll_to_px, pen = l.pen(), brush = l.brush()](auto const& ll) {
+        auto xy = ll_to_px(ll);
         if (!xy)
             return false;
         auto mask = empty;
@@ -111,8 +111,8 @@ std::optional<feature> identify_feature(
     auto const& [v, ext] = vp;
     auto tf = geo::transformation(geo::ortho(v.center));
     auto mat = geo::affine(ext, v.center, v.resolution, tf);
-    auto fwd = geo::transform(geo::forward(tf), geo::backward(mat));
-    auto inv = geo::transform(geo::forward(mat), geo::backward(tf));
+    auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(mat));
+    auto px_to_ll = geo::transform(geo::forward(mat), geo::backward(tf));
     auto cats = catalog_map{};
     auto pixel = QRectF{cursor, QSizeF{1, 1}};
     for (auto area : {pixel, pixel.adjusted(-1, -1, 1, 1)}) {
@@ -123,7 +123,7 @@ std::optional<feature> identify_feature(
                     return {};
                 if (l.theme.layer.raster)
                     continue;
-                auto ll = inv(footprint(area, l.theme.width));
+                auto ll = px_to_ll(footprint(area, l.theme.width));
                 if (!ll)
                     continue;
                 auto ret = find_in_leaf(
@@ -133,7 +133,7 @@ std::optional<feature> identify_feature(
                     i,
                     l,
                     std::move(*ll),
-                    hit_test(area, l, fwd),
+                    hit_test(area, l, ll_to_px),
                     tok);
                 if (ret)
                     return ret;

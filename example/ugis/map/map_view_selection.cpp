@@ -91,8 +91,8 @@ void map_view::draw_highlight(QPainter& art) const
     auto [v, ext] = view();
     auto tf = geo::transformation(geo::ortho(v.center));
     auto mat = geo::affine(ext, v.center, v.resolution, tf);
-    auto fwd = geo::transform(geo::forward(tf), geo::backward(mat));
-    if (auto geom = fwd(hit_->geom)) {
+    auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(mat));
+    if (auto geom = ll_to_px(hit_->geom)) {
         art.setRenderHint(QPainter::Antialiasing);
         auto& l = leaves_[hit_->leaf_index];
         art.setBrush(magenta(l.brush()));
