@@ -43,9 +43,9 @@ void map_view::draw_map(QPainter& art) const
         return art.drawImage(0, 0, img_);
     auto img_crs = geo::ortho(img_mid);
     auto img_mat =
-        geo::affine({img_.width(), img_.height()}, img_mid, img_res, img_crs);
+        geo::affine({img_.width(), img_.height()}, img_mid, img_crs, img_res);
     auto map_crs = geo::ortho(mid);
-    auto map_mat = geo::affine({width(), height()}, mid, res, map_crs);
+    auto map_mat = geo::affine({width(), height()}, mid, map_crs, res);
     auto bits = img_.constBits();
     auto pixels = boost::gil::rgba8c_planar_step_ptr_t{
         {bits, bits + 1, bits + 2, bits + 3}, 4};

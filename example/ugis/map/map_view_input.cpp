@@ -28,7 +28,7 @@ std::optional<boat::gui::view> bounded(boat::gui::view v)
 auto unproject(viewport const& vp, QPointF cursor)
 {
     return [=, tf = geo::transformation(geo::ortho(vp.view.center))](auto res) {
-        auto mat = geo::affine(vp.extent, vp.view.center, res, tf);
+        auto mat = geo::affine(vp.extent, vp.view.center, tf, res);
         return geo::transform(geo::forward(mat), geo::backward(tf))(
             point(cursor.x(), cursor.y()));
     };
@@ -58,7 +58,7 @@ void map_view::pan_to(QPoint pos)
     auto xy = fwd(mid);
     if (!xy)
         return;
-    auto mat = geo::affine(view().extent, mid, res, fwd);
+    auto mat = geo::affine(view().extent, mid, fwd, res);
     auto cursor = geo::transform(geo::forward(mat))(point(pos.x(), pos.y()));
     auto pole_y = boat::numbers::earth::mean_radius *
                   std::cos(mid.y() * boat::numbers::degree);

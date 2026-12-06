@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include <boat/geometry/grid.hpp>
 #include <boat/geometry/raster.hpp>
 #include <boat/geometry/wkb.hpp>
 #include <boost/algorithm/hex.hpp>

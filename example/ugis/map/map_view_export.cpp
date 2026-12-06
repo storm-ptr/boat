@@ -19,7 +19,7 @@ void map_view::save_png()
         ensure_extension(path, "png");
         auto [v, ext] = view();
         auto crs = geo::ortho(v.center);
-        auto mat = geo::affine(ext, v.center, v.resolution, crs);
+        auto mat = geo::affine(ext, v.center, crs, v.resolution);
         auto image = grab();
         boat::check(image.save(path), "save png");
         auto ds = open(path.toUtf8().constData());

@@ -3,13 +3,15 @@
 #ifndef BOAT_GUI_VARIANT_HPP
 #define BOAT_GUI_VARIANT_HPP
 
-#include <boat/geometry/transform.hpp>
+#include <boat/db/rowset.hpp>
+#include <boat/geometry/raster.hpp>
 #include <boost/gil.hpp>
 
 namespace boat::gui {
 
 struct vector {
     geometry::geographic::geometry_collection geoms;
+    db::rowset attributes;
     bool partial = false;  ///< Query limit reached.
 };
 
@@ -30,20 +32,21 @@ auto draw_variant(
     execution_policy auto policy,
     auto& out,
     geometry::matrix const& out_affine,
-    geometry::srs_variant const& out_crs)
+    geometry::srs_variant const& out_crs,
+    double resolution)
 {
     struct adl_ref {
         decltype(out) value;
         operator decltype(out)() const { return value; }
     };
     auto ref = adl_ref{out};
+    auto ll_to_px =
+        geometry::geographic_to_pixels(out_affine, out_crs, resolution);
     return overloaded{
         [=](vector const& in) {
-            auto ll_to_px = geometry::transform(
-                geometry::forward(geometry::transformation(out_crs)),
-                geometry::backward(out_affine));
-            if (auto g = ll_to_px(in.geoms))
-                draw_geometry(ref)(*g);
+            for (auto& ll : in.geoms)
+                if (auto xy = ll_to_px(ll))
+                    draw_geometry(ref)(*xy);
         },
         [=](raster const& in) {
             draw_image(

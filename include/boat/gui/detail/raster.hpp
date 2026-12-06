@@ -3,7 +3,6 @@
 #ifndef BOAT_GUI_RASTER_HPP
 #define BOAT_GUI_RASTER_HPP
 
-#include <boat/geometry/raster.hpp>
 #include <boat/gui/variant.hpp>
 
 namespace boat::gui {

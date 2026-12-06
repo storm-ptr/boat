@@ -7,7 +7,6 @@
 #include "tree/tree.h"
 
 namespace geo = boat::geometry;
-using boat::gui::layer_query;
 using point = geo::geographic::point;
 
 namespace {
@@ -58,14 +57,44 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
              : std::nullopt;
 }
 
+void draw_layers(
+    QPainter& art,
+    std::vector<leaf> const& leaves,
+    boat::gui::layer_query q,
+    auto const& drw)
+{
+    auto cats = catalog_map{};
+    art.setRenderHint(QPainter::Antialiasing);
+    art.setCompositionMode(QPainter::CompositionMode_Darken);
+    for (auto& l : leaves)
+        try {
+            if (q.stop.stop_requested())
+                return;
+            art.setPen(l.pen());
+            art.setBrush(l.brush());
+            q.cache_key = l.cache_key;
+            q.layer = l.theme.layer;
+            q.catalog = [&] -> auto& { return get_catalog(cats, l.address); };
+            for (auto var : fetch(q)) {
+                if (q.stop.stop_requested())
+                    return;
+                auto vec = std::get_if<boat::gui::vector>(&var);
+                art.setOpacity(vec && vec->partial ? .25 : 1.);
+                std::visit(drw, var);
+            }
+        }
+        catch (std::exception const& e) {
+            qWarning() << "draw error:" << e.what();
+        }
+}
+
 }  // namespace
 
-void map_view::identify(QPointF cursor, viewport vp)
+void map_view::identify(QPoint cursor, viewport vp)
 {
     clear_identify();
     watch_task(query_tasks_.run([=, leaves = leaves_](auto tok) {
-        auto hit = identify_feature(
-            leaves, cursor, vp, cache_.get(), layer_query::default_limit, tok);
+        auto hit = identify_feature(leaves, cursor, vp, cache_, tok);
         post(this, [this, tok, hit = std::move(hit)] mutable {
             if (tok.stop_requested())
                 return;
@@ -106,10 +135,9 @@ void map_view::redraw()
     watch_task(render_tasks_.run([=, leaves = leaves_](auto tok) {
         if (tok.stop_requested())
             return;
-        auto cats = catalog_map{};
         auto crs = geo::ortho(view.center);
-        auto mat = geo::affine(ext, view.center, view.resolution, crs);
-        auto query = layer_query{
+        auto mat = geo::affine(ext, view.center, crs, view.resolution);
+        auto q = boat::gui::layer_query{
             .cache = cache_,
             .footprint = geo::geographic_interpolate(
                 ext, mat, crs, view.resolution * boat::tile::half_size),
@@ -117,31 +145,11 @@ void map_view::redraw()
         auto img = QImage{ext.x(), ext.y(), QImage::Format_RGBA8888};
         img.fill(Qt::white);
         auto art = QPainter{&img};
-        art.setRenderHint(QPainter::Antialiasing);
-        art.setCompositionMode(QPainter::CompositionMode_Darken);
-        auto drw = boat::gui::draw_variant(std::execution::seq, art, mat, crs);
-        for (auto& l : leaves)
-            try {
-                if (tok.stop_requested())
-                    return;
-                query.cache_key = l.cache_key;
-                query.layer = l.theme.layer;
-                query.catalog = [&]() -> auto& {
-                    return get_catalog(cats, l.address);
-                };
-                art.setPen(l.pen());
-                art.setBrush(l.brush());
-                for (auto var : fetch(query)) {
-                    if (tok.stop_requested())
-                        return;
-                    auto vec = std::get_if<boat::gui::vector>(&var);
-                    art.setOpacity(vec && vec->partial ? .25 : 1.);
-                    std::visit(drw, var);
-                }
-            }
-            catch (std::exception const& e) {
-                qWarning() << "draw error:" << e.what();
-            }
+        auto drw = boat::gui::draw_variant(
+            std::execution::seq, art, mat, crs, view.resolution);
+        draw_layers(art, leaves, std::move(q), drw);
+        if (tok.stop_requested())
+            return;
         art.end();
         post(this, [=, img = std::move(img)] mutable {
             if (tok.stop_requested())

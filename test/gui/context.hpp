@@ -3,6 +3,7 @@
 #ifndef BOAT_TEST_GUI_CONTEXT_HPP
 #define BOAT_TEST_GUI_CONTEXT_HPP
 
+#include <boat/geometry/grid.hpp>
 #include <boat/geometry/raster.hpp>
 #include <boat/tile.hpp>
 #include "../utility.hpp"
@@ -15,6 +16,7 @@ struct context {
     boat::geometry::geographic::grid footprint;
     boat::geometry::matrix affine;
     boat::geometry::srs_variant crs;
+    double resolution;
 };
 
 inline std::generator<context> contexts()
@@ -35,7 +37,7 @@ inline std::generator<context> contexts()
                     auto mat = affine(ext, pixel);
                     auto footprint = geographic_interpolate(
                         ext, mat, crs, res * boat::tile::half_size);
-                    co_yield {ext, footprint, mat, crs};
+                    co_yield {ext, footprint, mat, crs, res};
                 }
 }
 

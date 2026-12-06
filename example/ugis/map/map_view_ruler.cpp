@@ -17,7 +17,7 @@ auto ruler_path(viewport const& vp, geo::geographic::linestring const& line)
 {
     auto const& [v, ext] = vp;
     auto tf = geo::transformation(geo::ortho(v.center));
-    auto mat = geo::affine(ext, v.center, v.resolution, tf);
+    auto mat = geo::affine(ext, v.center, tf, v.resolution);
     auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(mat));
 
     // Chord sagitta is about step^2 / (8R), or half a pixel.

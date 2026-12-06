@@ -3,8 +3,11 @@
 #ifndef BOAT_GUI_TILE_HPP
 #define BOAT_GUI_TILE_HPP
 
-#include <boat/geometry/raster.hpp>
+#include <boat/geometry/algorithm.hpp>
+#include <boat/geometry/transform.hpp>
 #include <boat/tile.hpp>
+#include <queue>
+#include <unordered_set>
 
 namespace boat::gui {
 

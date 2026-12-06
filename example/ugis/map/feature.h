@@ -12,7 +12,7 @@ namespace boat::gui::caches {
 struct cache;
 }
 
-class QPointF;
+class QPoint;
 struct leaf;
 struct viewport;
 
@@ -24,10 +24,9 @@ struct feature {
 
 std::optional<feature> identify_feature(
     std::vector<leaf> const&,
-    QPointF cursor,
+    QPoint cursor,
     viewport const&,
-    boat::gui::caches::cache*,
-    int query_limit,
+    std::shared_ptr<boat::gui::caches::cache>,
     std::stop_token);
 
 #endif  // FEATURE_H

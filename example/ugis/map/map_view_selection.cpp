@@ -89,9 +89,9 @@ void map_view::draw_highlight(QPainter& art) const
     if (!hit_)
         return;
     auto [v, ext] = view();
-    auto tf = geo::transformation(geo::ortho(v.center));
-    auto mat = geo::affine(ext, v.center, v.resolution, tf);
-    auto ll_to_px = geo::transform(geo::forward(tf), geo::backward(mat));
+    auto crs = geo::ortho(v.center);
+    auto mat = geo::affine(ext, v.center, crs, v.resolution);
+    auto ll_to_px = geo::geographic_to_pixels(mat, crs, v.resolution);
     if (auto geom = ll_to_px(hit_->geom)) {
         art.setRenderHint(QPainter::Antialiasing);
         auto& l = leaves_[hit_->leaf_index];

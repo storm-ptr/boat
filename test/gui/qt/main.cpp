@@ -22,7 +22,7 @@ BOOST_AUTO_TEST_CASE(qt_draw)
         art.setPen({Qt::darkCyan, 5});
         art.setBrush(Qt::cyan);
         auto drw = boat::gui::draw_variant(
-            std::execution::par, art, ctx.affine, ctx.crs);
+            std::execution::par, art, ctx.affine, ctx.crs, ctx.resolution);
         for (auto& q : qs) {
             q.footprint = ctx.footprint;
             for (auto var : fetch(q))

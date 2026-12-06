@@ -41,7 +41,7 @@ private:
     void draw_highlight(QPainter&) const;
     void draw_map(QPainter&) const;
     void draw_ruler(QPainter&) const;
-    void identify(QPointF cursor, viewport);
+    void identify(QPoint cursor, viewport);
     void init_panel();
     void locate_selection();
     void pan_to(QPoint);
