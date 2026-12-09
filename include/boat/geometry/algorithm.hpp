@@ -3,9 +3,9 @@
 #ifndef BOAT_GEOMETRY_ALGORITHM_HPP
 #define BOAT_GEOMETRY_ALGORITHM_HPP
 
-#include <boat/detail/numbers.hpp>
-#include <boat/geometry/vocabulary.hpp>
+#include <boat/geometry/utility.hpp>
 #include <boost/geometry.hpp>
+#include <optional>
 
 namespace boat::geometry {
 
@@ -30,24 +30,22 @@ box_interpolate(T const& mbr, size_t edge_points, size_t area_points)
     return ret;
 }
 
-inline auto cartesian_envelope(geographic::multi_point const& points)
-{
-    return return_envelope<cartesian::box>(
-        points, boost::geometry::strategies::envelope::cartesian<>{});
-}
+constexpr auto cartesian_envelope = [](tagged auto const& geom) {
+    return boost::geometry::return_envelope<cartesian::box>(
+        geom, boost::geometry::strategy::envelope::cartesian<>{});
+};
 
 inline auto buffer(double distance, size_t num_points)
 {
     return [=]<single T>(T const& geom) -> polygon auto {
-        namespace sb = boost::geometry::strategy::buffer;
+        namespace bg = boost::geometry;
+        namespace sb = bg::strategy::buffer;
         using point_circle = std::conditional_t<
-            std::same_as<
-                boost::geometry::cs_tag_t<T>,
-                boost::geometry::geographic_tag>,
+            std::same_as<bg::cs_tag_t<T>, bg::geographic_tag>,
             sb::geographic_point_circle<>,
             sb::point_circle>;
         auto out = typename d2_t<T>::multi_polygon{};
-        boost::geometry::buffer(
+        bg::buffer(
             geom,
             out,
             sb::distance_symmetric{distance},
@@ -59,57 +57,37 @@ inline auto buffer(double distance, size_t num_points)
     };
 }
 
-/// Approximate degrees per meter of latitude, or longitude at a given latitude.
-constexpr auto meter = overloaded{
-    [] { return numbers::radian / numbers::earth::mean_radius; },
-    [](this auto&& self, double lat) {
-        auto den = std::cos(lat * numbers::degree);
-        return den ? self() / den : 0.;
-    }};
-
-inline std::vector<geographic::box> split_at_antimeridian(
-    geographic::box const& box)
+/// Collections skip failures and succeed if nonempty.
+template <tagged T1, same_tag<T1> T2>
+bool transform(T1 const& a, T2& b, auto const& strategy)
 {
-    auto a = box.min_corner(), b = box.max_corner();
-    if (a.x() < -180.) {
-        a.x(a.x() + 360.);
-        b.x(b.x() + 360.);
+    if constexpr (single<T1>)
+        return boost::geometry::transform(a, b = {}, strategy);
+    else if constexpr (multi<T1>) {
+        b = {};
+        for (auto const& v : a)
+            if (!geometry::transform(v, b.emplace_back(), strategy))
+                b.pop_back();
+        return !b.empty();
     }
-    if (b.x() <= 180.)
-        return {{a, b}};
-    return {{a, {180., b.y()}}, {{-180., a.y()}, {b.x() - 360., b.y()}}};
+    else {
+        auto vis = [&]<class T>(T const& v) {
+            return geometry::transform(
+                v, b.template emplace<variant_index_v<T>>(), strategy);
+        };
+        return std::visit(vis, a);
+    }
 }
 
-auto visitor(auto... fn)
+/// Returns std::nullopt if none succeed.
+auto transform(auto const&... strategies)
 {
-    return overloaded{
-        fn...,
-        [](this auto&& self, multi auto&& v) -> void {
-            std::ranges::for_each(v, self);
-        },
-        [](this auto&& self, dynamic auto&& v) -> void {
-            std::visit(self, v);
-        }};
-}
-
-void for_each_point(tagged auto const& geom, auto fn)
-{
-    visitor([&](single auto&& v) { boost::geometry::for_each_point(v, fn); })(
-        geom);
-}
-
-/// Wraps at the poles and antimeridian.
-inline geographic::point wrap(geographic::point const& p)
-{
-    auto [y, reflected] = reflect(p.y(), -90., 90.);
-    return {boat::wrap(p.x() + 180 * reflected, -180., 180.), y};
-}
-
-inline geographic::point
-add_meters(geographic::point const& p, double eastward, double northward)
-{
-    return wrap(geographic::point{
-        p.x() + eastward * meter(p.y()), p.y() + northward * meter()});
+    return [strategy = pipeline(strategies...)]<tagged T>(T const& a) {
+        auto b = std::make_optional<T>();
+        if (!geometry::transform(a, *b, strategy))
+            b.reset();
+        return b;
+    };
 }
 
 }  // namespace boat::geometry

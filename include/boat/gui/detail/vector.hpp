@@ -29,14 +29,16 @@ inline std::vector<ptrdiff_t> sample(
         auto& geom = geoms[i];
         double best = INFINITY;
         auto p = mid;
-        geo::for_each_point(geom, [&](auto&& v) {
+        auto fn = [&](auto&& v) {
             auto q = geo::cartesian{}(v);
             auto d = bg::comparable_distance(q, mid);
             if (d < best) {
                 best = d;
                 p = q;
             }
-        });
+        };
+        geo::visitor([&](geo::single auto&& v) { bg::for_each_point(v, fn); })(
+            geom);
         if (best < INFINITY) {
             auto& winner = ret
                 [cell(p.y(), a.y(), b.y()) * side + cell(p.x(), a.x(), b.x())];

@@ -1,14 +1,13 @@
 // Andrew Naplavkov
 
-#ifndef BOAT_GEOMETRY_VOCABULARY_HPP
-#define BOAT_GEOMETRY_VOCABULARY_HPP
+#ifndef BOAT_GEOMETRY_GEOMETRIES_HPP
+#define BOAT_GEOMETRY_GEOMETRIES_HPP
 
 #include <boat/detail/utility.hpp>
 #include <boost/geometry/geometries/adapted/std_variant.hpp>
 #include <boost/geometry/geometries/geometries.hpp>
 #include <boost/qvm/mat.hpp>
 #include <map>
-#include <tuple>
 
 namespace boat::geometry {
 
@@ -50,9 +49,6 @@ concept polygon = std::same_as<tag<T>, boost::geometry::polygon_tag>;
 
 template <class T, class U>
 concept same_tag = std::same_as<tag<T>, tag<U>>;
-
-template <class T>
-concept segment = std::same_as<tag<T>, boost::geometry::segment_tag>;
 
 template <class T>
 concept single = std::derived_from<tag<T>, boost::geometry::single_tag>;
@@ -117,11 +113,6 @@ concept ogc =
 template <class T>
 constexpr auto variant_index_v = variant_index<typename d2_t<T>::variant, T>();
 
-constexpr auto xywh = [](box auto const& v) {
-    auto a = v.min_corner(), b = v.max_corner();
-    return std::tuple{a.x(), a.y(), b.x() - a.x(), b.y() - a.y()};
-};
-
 }  // namespace boat::geometry
 
 template <class T>
@@ -130,4 +121,4 @@ struct boost::geometry::traits::tag<T> {
     using type = T::boat_geometry_tag;
 };
 
-#endif  // BOAT_GEOMETRY_VOCABULARY_HPP
+#endif  // BOAT_GEOMETRY_GEOMETRIES_HPP

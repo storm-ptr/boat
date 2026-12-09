@@ -3,7 +3,7 @@
 #ifndef BOAT_TILE_HPP
 #define BOAT_TILE_HPP
 
-#include <boat/geometry/vocabulary.hpp>
+#include <boat/geometry/utility.hpp>
 #include <boost/pfr/ops_fields.hpp>
 #include <generator>
 

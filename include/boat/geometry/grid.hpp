@@ -4,7 +4,7 @@
 #define BOAT_GEOMETRY_GRID_HPP
 
 #include <boat/geometry/detail/fibonacci.hpp>
-#include <boat/geometry/transform.hpp>
+#include <boat/geometry/srs.hpp>
 
 namespace boat::geometry {
 
@@ -44,6 +44,21 @@ geographic::grid geographic_interpolate(
     return ret;
 }
 
+namespace detail {
+
+inline std::vector<geographic::box> split_at_antimeridian(
+    geographic::box const& box)
+{
+    auto a = box.min_corner(), b = box.max_corner();
+    if (a.x() >= -180. && b.x() <= 180.)
+        return {box};
+    a.x(std::remainder(a.x(), 360.));
+    b.x(std::remainder(b.x(), 360.));
+    return {{a, {180., b.y()}}, {{-180., a.y()}, b}};
+}
+
+}  // namespace detail
+
 /// Boxes use crs coordinates; footprint keys are spacings in metres.
 /// Splits at the antimeridian and skips boxes touching the poles.
 std::vector<cartesian::box> make_boxes(
@@ -56,7 +71,7 @@ std::vector<cartesian::box> make_boxes(
         auto a = ll.min_corner(), b = ll.max_corner();
         if (a.y() <= -90. || b.y() >= 90.)
             return;
-        for (auto& part : split_at_antimeridian(ll))
+        for (auto& part : detail::split_at_antimeridian(ll))
             if (auto xy = fwd(box_interpolate(part, 2, 0)))
                 ret.push_back(cartesian_envelope(*xy));
     };

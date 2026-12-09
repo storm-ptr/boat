@@ -4,7 +4,7 @@
 #define BOAT_GEOMETRY_RASTER_HPP
 
 #include <boat/geometry/algorithm.hpp>
-#include <boat/geometry/transform.hpp>
+#include <boat/geometry/srs.hpp>
 #include <boost/qvm/map_vec_mat.hpp>
 #include <boost/qvm/vec_operations.hpp>
 

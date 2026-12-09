@@ -1,17 +1,15 @@
 // Andrew Naplavkov
 
-#ifndef BOAT_GEOMETRY_TRANSFORM_HPP
-#define BOAT_GEOMETRY_TRANSFORM_HPP
+#ifndef BOAT_GEOMETRY_SRS_HPP
+#define BOAT_GEOMETRY_SRS_HPP
 
 #include <boat/detail/numbers.hpp>
-#include <boat/geometry/vocabulary.hpp>
-#include <boost/geometry/algorithms/transform.hpp>
+#include <boat/geometry/geometries.hpp>
 #include <boost/geometry/srs/epsg.hpp>
 #include <boost/geometry/srs/transformation.hpp>
 #include <boost/geometry/strategies/transform/matrix_transformers.hpp>
 #include <boost/geometry/strategies/transform/srs_transformer.hpp>
 #include <format>
-#include <optional>
 
 namespace boat::geometry {
 
@@ -84,40 +82,6 @@ auto backward(T const& v)
     return boost::geometry::strategy::transform::srs_inverse_transformer<T>{v};
 }
 
-/// Collections succeed if any element succeeds; failed elements are omitted.
-template <tagged T1, same_tag<T1> T2, class Strategy>
-bool transform(T1 const& geom1, T2& geom2, Strategy const& strategy)
-{
-    return overloaded{
-        [&](single auto const& a, single auto& b) {
-            return boost::geometry::transform(a, b = {}, strategy);
-        },
-        [](this auto&& self, multi auto const& a, multi auto& b) -> bool {
-            b = {};
-            for (auto const& v : a)
-                if (!self(v, b.emplace_back()))
-                    b.pop_back();
-            return !b.empty();
-        },
-        [](this auto&& self, dynamic auto const& a, dynamic auto& b) -> bool {
-            auto vis = [&]<class T>(T const& v) {
-                return self(v, b.template emplace<variant_index_v<T>>());
-            };
-            return std::visit(vis, a);
-        }}(geom1, geom2);
-}
-
-/// Strategies run left to right; a failed step returns std::nullopt.
-auto transform(auto const&... strategies)
-{
-    return [=]<tagged T>(T a) {
-        T b;
-        return (... && (b = std::move(a), transform(b, a, strategies)))
-                   ? std::optional{std::move(a)}
-                   : std::nullopt;
-    };
-}
-
 /// Prefers positive EPSG to PROJ.4; throws if neither is available.
 inline srs_variant make_srs_variant(int epsg, std::string const& proj4)
 {
@@ -130,4 +94,4 @@ inline srs_variant make_srs_variant(int epsg, std::string const& proj4)
 
 }  // namespace boat::geometry
 
-#endif  // BOAT_GEOMETRY_TRANSFORM_HPP
+#endif  // BOAT_GEOMETRY_SRS_HPP

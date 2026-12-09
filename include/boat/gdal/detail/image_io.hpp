@@ -4,7 +4,7 @@
 #define BOAT_GDAL_IMAGE_IO_HPP
 
 #include <boat/gdal/detail/utility.hpp>
-#include <boat/geometry/vocabulary.hpp>
+#include <boat/geometry/utility.hpp>
 #include <boost/gil.hpp>
 #include <cstdint>
 

@@ -4,7 +4,7 @@
 #define FEATURE_H
 
 #include <QString>
-#include <boat/geometry/vocabulary.hpp>
+#include <boat/geometry/geometries.hpp>
 #include <optional>
 #include <stop_token>
 
