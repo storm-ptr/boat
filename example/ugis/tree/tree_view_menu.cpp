@@ -27,7 +27,8 @@ void tree_view::add_style_actions(
     using boat::gui::theme;
     auto add_color = [&](char const* title, QColor current, auto field) {
         menu.addAction(title, this, [=, this] {
-            auto color = QColorDialog::getColor(current, this, title);
+            auto color = QColorDialog::getColor(
+                current, this, title, QColorDialog::ShowAlphaChannel);
             if (color.isValid())
                 model_.set_style(idx, field, color.rgba());
         });
