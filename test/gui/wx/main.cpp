@@ -57,7 +57,7 @@ BOOST_AUTO_TEST_CASE(wx_draw)
             auto tmp = img.Copy();
             auto art = make_graphics_context(tmp);
             auto drw = boat::gui::draw_variant(
-                std::execution::par, *art, ctx.affine, ctx.crs, ctx.resolution);
+                std::execution::par, *art, ctx.affine, ctx.crs);
             for (auto var : fetch(q))
                 std::visit(drw, var);
             art.reset();

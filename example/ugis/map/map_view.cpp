@@ -3,6 +3,7 @@
 #include "map_view.h"
 #include <QMainWindow>
 #include <QStatusBar>
+#include <boat/geometry/raster.hpp>
 #include <boat/gui/caches/lru.hpp>
 #include <boat/gui/qt.hpp>
 #include "tree/tree.h"

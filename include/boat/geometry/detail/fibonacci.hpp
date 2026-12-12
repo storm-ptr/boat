@@ -58,7 +58,8 @@ T inverse_fibonacci(geographic::point const& p, size_t num_points)
     Y(c) = std::floor(Y(c));
     auto ret = T{};
     for (auto [x, y] : std::views::cartesian_product(d, d)) {
-        auto z = dot(row<1>(b), c + boost::qvm::vec{{x, y}}) + 1 - inv_size;
+        auto z = dot(boost::qvm::row<1>(b), c + boost::qvm::vec{{x, y}}) + 1 -
+                 inv_size;
         z = 2 * std::clamp(z, -1., 1.) - z;
         ret.push_back(static_cast<size_t>(num_points * (1 - z) / 2));
     }

@@ -5,8 +5,23 @@
 
 #include <boat/db/meta.hpp>
 #include <boat/gui/variant.hpp>
+#include <boost/unordered/unordered_flat_set.hpp>
 
 namespace boat::gui {
+
+using feature_rows = boost::unordered_flat_set<db::row>;
+
+inline void remove_seen(vector& v, feature_rows const& seen)
+{
+    auto& rows = v.attributes.rows;
+    auto items = std::views::zip(rows, v.geoms);
+    auto tail = std::ranges::remove_if(items, [&](auto const& item) {
+        return seen.contains(std::get<0>(item));
+    });
+    auto size = tail.begin() - items.begin();
+    rows.resize(size);
+    v.geoms.resize(size);
+}
 
 inline std::vector<ptrdiff_t> sample(
     geometry::geographic::geometry_collection const& geoms,
@@ -20,10 +35,10 @@ inline std::vector<ptrdiff_t> sample(
         return ids | std::ranges::to<std::vector>();
     auto side = size_t(std::sqrt(2. * limit));
     auto ret = std::vector<ptrdiff_t>(side * side, -1);
-    auto a = box.min_corner(), b = box.max_corner();
+    auto [x, y, w, h] = geo::xywh(box);
     auto mid = bg::return_centroid<geo::cartesian::point>(box);
-    auto cell = [&](auto v, auto lo, auto hi) {
-        return int(std::clamp(side * (v - lo) / (hi - lo), 0., side - 1.));
+    auto cell = [&](double delta, double span) {
+        return int(std::clamp(side * delta / span, 0., side - 1.));
     };
     for (auto i : ids) {
         auto& geom = geoms[i];
@@ -31,8 +46,7 @@ inline std::vector<ptrdiff_t> sample(
         auto p = mid;
         auto fn = [&](auto&& v) {
             auto q = geo::cartesian{}(v);
-            auto d = bg::comparable_distance(q, mid);
-            if (d < best) {
+            if (auto d = bg::comparable_distance(q, mid); d < best) {
                 best = d;
                 p = q;
             }
@@ -40,8 +54,7 @@ inline std::vector<ptrdiff_t> sample(
         geo::visitor([&](geo::single auto&& v) { bg::for_each_point(v, fn); })(
             geom);
         if (best < INFINITY) {
-            auto& winner = ret
-                [cell(p.y(), a.y(), b.y()) * side + cell(p.x(), a.x(), b.x())];
+            auto& winner = ret[cell(p.y() - y, h) * side + cell(p.x() - x, w)];
             if (winner < 0 ||
                 bg::num_points(geom) > bg::num_points(geoms[winner]))
                 winner = i;

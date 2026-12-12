@@ -9,9 +9,8 @@
 #include <boat/gui/detail/raster.hpp>
 
 namespace boat::gui {
-namespace detail {
 
-constexpr auto qt = overloaded{
+constexpr auto to_qt = overloaded{
     [](geometry::point auto&& v) { return QPointF(v.x(), v.y()); },
     [](this auto&& self, geometry::curve auto&& v) -> QList<QPointF> {
         return v | std::views::transform(self) | std::ranges::to<QList>();
@@ -24,14 +23,12 @@ constexpr auto qt = overloaded{
         return ret;
     }};
 
-}  // namespace detail
-
 inline auto draw_geometry(QPainter& out)
 {
     return geometry::visitor(
-        [&](geometry::point auto&& v) { out.drawPoint(detail::qt(v)); },
-        [&](geometry::linestring auto&& v) { out.drawPolyline(detail::qt(v)); },
-        [&](geometry::polygon auto&& v) { out.drawPath(detail::qt(v)); });
+        [&](geometry::point auto&& v) { out.drawPoint(to_qt(v)); },
+        [&](geometry::linestring auto&& v) { out.drawPolyline(to_qt(v)); },
+        [&](geometry::polygon auto&& v) { out.drawPath(to_qt(v)); });
 }
 
 /// Affine matrices map pixels to spatial coordinates.
@@ -63,7 +60,7 @@ void draw_image(
             };
         });
     if (rect)
-        out.drawImage(detail::qt(rect->min_corner()), img);
+        out.drawImage(to_qt(rect->min_corner()), img);
 }
 
 }  // namespace boat::gui

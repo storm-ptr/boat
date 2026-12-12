@@ -13,8 +13,8 @@ auto& operator<<(ostream auto& out, rowset const& in)
 {
     using char_t = std::remove_cvref_t<decltype(out)>::char_type;
     auto sizes = std::vector<size_t>(in.columns.size());
-    auto cols = in.columns | std::ranges::to<std::vector<variant>>();
-    auto line = std::vector<variant>(cols.size());
+    auto cols = in.columns | std::ranges::to<row>();
+    auto line = row(cols.size());
     manip{sizes, cols}.resize(out);
     for (auto& row : in)
         manip{sizes, row}.resize(out);

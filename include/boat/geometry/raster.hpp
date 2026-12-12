@@ -40,18 +40,18 @@ matrix affine(
     }
 }
 
-inline auto geographic_to_pixels(
-    matrix const& affine,
-    srs_variant const& crs,
-    double resolution)
+namespace detail {
+
+template <single T>
+T densified(T const& geom, double step)
 {
     namespace bg = boost::geometry;
     using karney = bg::strategies::densify::geographic<bg::strategy::karney>;
     auto add = [](auto const& a, auto const& b, auto& out, double step) {
         // Upper bound in metres per degree along any meridian or parallel.
+        constexpr auto r = numbers::earth::equatorial_radius;
         constexpr auto scale =
-            numbers::degree * numbers::earth::equatorial_radius *
-            (numbers::earth::equatorial_radius / numbers::earth::polar_radius);
+            numbers::degree * r * (r / numbers::earth::polar_radius);
         auto span = std::abs(a.x() - b.x()) + std::abs(a.y() - b.y());
         if (span * scale < step)
             return;
@@ -63,14 +63,58 @@ inline auto geographic_to_pixels(
     struct strategy : karney {
         decltype([](auto const&) { return segment{}; }) densify;
     };
-    auto ll_to_px = transform(forward(transformation(crs)), backward(affine));
+    auto ret = T{};
+    bg::densify(geom, ret, step, strategy{});
+    return ret;
+}
+
+template <single G>
+std::vector<G> clip(G& g, geographic::polygon const& mask, double step)
+{
+    namespace bg = boost::geometry;
+    auto sphere = bg::strategies::relate::spherical<>{};
+    auto ret = std::vector<G>{};
+    auto box = geographic{}(cartesian_envelope(g));
+    if (!bg::disjoint(box, mask, sphere)) {
+        bg::correct(g, sphere);
+        bg::intersection(g, mask, ret, sphere);
+        auto arc =
+            bg::strategies::densify::spherical<>{numbers::earth::mean_radius};
+        for (auto& p : ret)
+            bg::densify(std::exchange(p, {}), p, step, arc);
+    }
+    return ret;
+}
+
+}  // namespace detail
+
+inline auto densify_and_clip(double resolution, geographic::polygon const& mask)
+{
     auto step = 2 * std::sqrt(numbers::earth::mean_radius * resolution);
-    return [=]<ogc T>(T const& geom)
-        requires std::same_as<d2_t<T>, geographic>
-    {
-        auto dense = T{};
-        bg::densify(geom, dense, step, strategy{});
-        return ll_to_px(std::move(dense));
+    return [=](auto ll_to_px) {
+        return [=]<ogc T>(T const& geom)
+            requires std::same_as<d2_t<T>, geographic>
+        {
+            auto ret = std::make_optional<geographic::geometry_collection>();
+            auto append = [&](auto const& part) {
+                if (auto xy = ll_to_px(part)) {
+                    ret->emplace_back(std::move(*xy));
+                    return true;
+                }
+                return false;
+            };
+            visitor([&]<single G>(G const& v) {
+                auto dense = detail::densified(v, step);
+                if (append(dense))
+                    return;
+                if constexpr (!point<G>)
+                    std::ranges::for_each(
+                        detail::clip(dense, mask, step), append);
+            })(geom);
+            if (ret->empty())
+                ret.reset();
+            return ret;
+        };
     };
 }
 

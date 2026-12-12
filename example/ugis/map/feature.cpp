@@ -2,6 +2,7 @@
 
 #include "feature.h"
 #include <boat/db/io.hpp>
+#include <boat/geometry/raster.hpp>
 #include <boat/gui/fetch.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
@@ -86,15 +87,16 @@ std::optional<feature> identify_feature(
     if (!bounds.contains(cursor) || tok.stop_requested())
         return {};
     auto crs = geo::ortho(v.center);
-    auto mat = geo::affine(ext, v.center, crs, v.resolution);
+    auto tf = geo::transformation(crs);
+    auto mat = geo::affine(ext, v.center, tf, v.resolution);
     auto q = gui::layer_query{
         .cache = std::move(cache),
         .footprint = geo::geographic_interpolate(
             ext, mat, crs, v.resolution * boat::tile::half_size),
         .stop = tok};
+    auto ll_to_px =
+        geo::densify_and_clip(v.resolution, visible_domain(v.center))(
+            geo::transform(geo::forward(tf), geo::backward(mat)));
     return find_hit(
-        leaves,
-        std::move(q),
-        hit_test(
-            cursor, bounds, geo::geographic_to_pixels(mat, crs, v.resolution)));
+        leaves, std::move(q), hit_test(cursor, bounds, std::move(ll_to_px)));
 }

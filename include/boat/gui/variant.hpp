@@ -4,8 +4,10 @@
 #define BOAT_GUI_VARIANT_HPP
 
 #include <boat/db/rowset.hpp>
-#include <boat/geometry/raster.hpp>
+#include <boat/geometry/algorithm.hpp>
+#include <boat/geometry/srs.hpp>
 #include <boost/gil.hpp>
+#include <functional>
 
 namespace boat::gui {
 
@@ -28,24 +30,28 @@ struct raster {
 
 using variant = std::variant<vector, raster>;
 
+template <class Op = std::identity>
 auto draw_variant(
     execution_policy auto policy,
     auto& out,
     geometry::matrix const& out_affine,
     geometry::srs_variant const& out_crs,
-    double resolution)
+    Op op = {})
 {
+    namespace geo = geometry;
     struct adl_ref {
         decltype(out) value;
         operator decltype(out)() const { return value; }
     };
     auto ref = adl_ref{out};
-    auto ll_to_px =
-        geometry::geographic_to_pixels(out_affine, out_crs, resolution);
+    auto fn =
+        op(geo::transform(
+            geo::forward(geo::transformation(out_crs)),
+            geo::backward(out_affine)));
     return overloaded{
-        [=](vector const& in) {
+        [ref, fn = std::move(fn)](vector const& in) {
             for (auto& ll : in.geoms)
-                if (auto xy = ll_to_px(ll))
+                if (auto xy = fn(ll))
                     draw_geometry(ref)(*xy);
         },
         [=](raster const& in) {

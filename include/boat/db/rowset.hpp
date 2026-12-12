@@ -10,9 +10,11 @@
 
 namespace boat::db {
 
+using row = std::vector<variant>;
+
 struct rowset {
     std::vector<std::string> columns;
-    std::vector<std::vector<variant>> rows;
+    std::vector<row> rows;
 
     bool empty() const { return rows.empty(); }
     auto begin() const { return rows.begin(); }

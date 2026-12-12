@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include <boat/geometry/raster.hpp>
 #include <boat/gui/fetch.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
@@ -146,7 +147,12 @@ void map_view::redraw()
         img.fill(Qt::white);
         auto art = QPainter{&img};
         auto drw = boat::gui::draw_variant(
-            std::execution::seq, art, mat, crs, view.resolution);
+            std::execution::seq,
+            art,
+            mat,
+            crs,
+            geo::densify_and_clip(
+                view.resolution, visible_domain(view.center)));
         draw_layers(art, leaves, std::move(q), drw);
         if (tok.stop_requested())
             return;

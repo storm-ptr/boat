@@ -16,7 +16,6 @@ struct context {
     boat::geometry::geographic::grid footprint;
     boat::geometry::matrix affine;
     boat::geometry::srs_variant crs;
-    double resolution;
 };
 
 inline std::generator<context> contexts()
@@ -37,7 +36,7 @@ inline std::generator<context> contexts()
                     auto mat = affine(ext, pixel);
                     auto footprint = geographic_interpolate(
                         ext, mat, crs, res * boat::tile::half_size);
-                    co_yield {ext, footprint, mat, crs, res};
+                    co_yield {ext, footprint, mat, crs};
                 }
 }
 

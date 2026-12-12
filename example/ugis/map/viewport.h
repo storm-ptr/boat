@@ -10,4 +10,11 @@ struct viewport {
     boat::geometry::raster::point extent;
 };
 
+boat::geometry::geographic::polygon visible_domain(
+    boat::geometry::geographic::point const& center);
+
+std::optional<boat::geometry::geographic::geometry_collection> project(
+    viewport const&,
+    boat::geometry::geographic::variant const&);
+
 #endif  // VIEWPORT_H

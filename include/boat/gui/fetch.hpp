@@ -12,7 +12,7 @@ namespace boat::gui {
 
 struct layer_query {
     std::shared_ptr<caches::cache> cache;
-    size_t cache_key;  ///< Unique within the cache.
+    size_t cache_key;
     db::layer layer;
     catalog_getter catalog;
     geometry::geographic::grid footprint;
@@ -21,6 +21,7 @@ struct layer_query {
 };
 
 namespace detail {
+
 namespace geo = geometry;
 
 inline std::generator<variant> vectors(layer_query const& q)
@@ -36,6 +37,7 @@ inline std::generator<variant> vectors(layer_query const& q)
     auto& fld = db::find(tbl.columns, col);
     auto crs = geo::make_srs_variant(fld.epsg, fld.proj4);
     auto inv = geo::transform(geo::backward(geo::transformation(crs)));
+    auto seen = feature_rows{};
     auto done = bgi::rtree<geo::cartesian::box, bgi::rstar<4>>{};
     for (auto& box : geo::make_boxes(q.footprint, crs)) {
         if (q.stop.stop_requested())
@@ -52,8 +54,11 @@ inline std::generator<variant> vectors(layer_query const& q)
             return to_vector(std::move(rs), rq, inv);
         };
         auto vec = get_or_invoke(q.cache.get(), key, q.stop, read);
-        if (!vec.partial)
+        remove_seen(vec, seen);
+        if (!vec.partial) {
             done.insert(box);
+            seen.insert_range(vec.attributes.rows);
+        }
         if (!vec.geoms.empty() && !q.stop.stop_requested())
             co_yield std::move(vec);
     }
