@@ -57,7 +57,7 @@ inline std::generator<variant> vectors(layer_query const& q)
         remove_seen(vec, seen);
         if (!vec.partial) {
             done.insert(box);
-            seen.insert_range(vec.attributes.rows);
+            seen.insert(vec.attributes.rows.begin(), vec.attributes.rows.end());
         }
         if (!vec.geoms.empty() && !q.stop.stop_requested())
             co_yield std::move(vec);
