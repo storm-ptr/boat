@@ -42,12 +42,12 @@ matrix affine(
 
 namespace detail {
 
-template <single T>
-T densified(T const& geom, double step)
-{
-    namespace bg = boost::geometry;
-    using karney = bg::strategies::densify::geographic<bg::strategy::karney>;
-    auto add = [](auto const& a, auto const& b, auto& out, double step) {
+struct karney : boost::geometry::strategies::densify::geographic<
+                    boost::geometry::strategy::karney> {
+    auto densify(auto const&) const { return *this; }
+
+    void apply(auto const& a, auto const& b, auto& out, double step) const
+    {
         // Upper bound in metres per degree along any meridian or parallel.
         constexpr auto r = numbers::earth::equatorial_radius;
         constexpr auto scale =
@@ -55,18 +55,9 @@ T densified(T const& geom, double step)
         auto span = std::abs(a.x() - b.x()) + std::abs(a.y() - b.y());
         if (span * scale < step)
             return;
-        karney{}.densify(a).apply(a, b, out, step);
-    };
-    struct segment {
-        decltype(add) apply;
-    };
-    struct strategy : karney {
-        decltype([](auto const&) { return segment{}; }) densify;
-    };
-    auto ret = T{};
-    bg::densify(geom, ret, step, strategy{});
-    return ret;
-}
+        geographic::densify(a).apply(a, b, out, step);
+    }
+};
 
 template <single G>
 std::vector<G> clip(G& g, geographic::polygon const& mask, double step)
@@ -104,7 +95,8 @@ inline auto densify_and_clip(double resolution, geographic::polygon const& mask)
                 return false;
             };
             visitor([&]<single G>(G const& v) {
-                auto dense = detail::densified(v, step);
+                auto dense = G{};
+                boost::geometry::densify(v, dense, step, detail::karney{});
                 if (append(dense))
                     return;
                 if constexpr (!point<G>)
