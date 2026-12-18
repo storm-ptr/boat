@@ -45,6 +45,7 @@ private:
     void init_panel();
     void locate_selection();
     void pan_to(QPoint);
+    static std::optional<point> parse_coordinates(QString const&);
     std::optional<point> point_at(QPointF) const;
     void redraw();
     void save_png();

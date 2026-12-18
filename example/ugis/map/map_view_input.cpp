@@ -1,5 +1,6 @@
 // Andrew Naplavkov
 
+#include <QStringView>
 #include <QtEvents>
 #include <boat/geometry/raster.hpp>
 #include "map_view.h"
@@ -72,6 +73,19 @@ void map_view::pan_to(QPoint pos)
 void map_view::center_on(point const& p)
 {
     set_view(bounded({p, map_.resolution}).value_or(map_));
+}
+
+std::optional<point> map_view::parse_coordinates(QString const& text)
+{
+    auto parts = QStringView{text}.split(u',');
+    if (parts.size() != 2)
+        return {};
+    bool lon_ok, lat_ok;
+    auto lon = parts[0].toDouble(&lon_ok), lat = parts[1].toDouble(&lat_ok);
+    if (lon_ok && lat_ok && std::abs(lon) <= lon_max &&
+        std::abs(lat) <= lat_max)
+        return point{lon, lat};
+    return {};
 }
 
 void map_view::mousePressEvent(QMouseEvent* event)

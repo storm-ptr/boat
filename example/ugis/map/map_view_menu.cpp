@@ -4,6 +4,7 @@
 #include <QContextMenuEvent>
 #include <QDebug>
 #include <QGuiApplication>
+#include <QInputDialog>
 #include <QMenu>
 #include "map_view.h"
 #include "tree/tree.h"
@@ -19,9 +20,16 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
             identify(pos, vp);
         });
     if (p)
-        menu.addAction("copy coordinates", this, [p = *p] {
-            QGuiApplication::clipboard()->setText(coordinate_text(p));
+        menu.addAction("copy longitude, latitude", this, [p = *p] {
+            QGuiApplication::clipboard()->setText(
+                QString::asprintf("%.6f, %.6f", p.x(), p.y()));
         });
+    menu.addAction("locate by longitude, latitude", this, [this] {
+        auto text =
+            QInputDialog::getText(this, "locate", "longitude, latitude");
+        if (auto center = parse_coordinates(text))
+            center_on(*center);
+    });
     menu.addSeparator();
     if (hit_)
         menu.addAction("locate selection", this, &map_view::locate_selection);
