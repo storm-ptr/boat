@@ -10,6 +10,8 @@
 #include "task_group.h"
 #include "viewport.h"
 
+class QMenu;
+
 class map_view : public QWidget {
 public:
     explicit map_view(QWidget* parent = nullptr);
@@ -31,10 +33,12 @@ protected:
     void wheelEvent(QWheelEvent*) override;
 
 private:
-    using point = boat::geometry::geographic::point;
+    using geographic = boat::geometry::geographic;
+    using point = geographic::point;
 
     struct selection;
 
+    void add_ruler_actions(QMenu&, std::optional<point>);
     void center_on(point const&);
     void clear_identify();
     static QString coordinate_text(point const&);
@@ -48,7 +52,9 @@ private:
     static std::optional<point> parse_coordinates(QString const&);
     std::optional<point> point_at(QPointF) const;
     void redraw();
+    std::optional<double> ruler_measurement() const;
     void save_png();
+    void save_ruler();
     void schedule_paint();
     void set_feature(std::optional<feature>);
     void update_cursor();
@@ -67,7 +73,7 @@ private:
     boat::gui::view img_view_;
 
     std::optional<QPoint> pan_;
-    boat::geometry::geographic::linestring ruler_;
+    std::optional<geographic::variant> ruler_;
 
     std::optional<feature> hit_;
     selection* panel_{};

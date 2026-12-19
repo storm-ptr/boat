@@ -2,8 +2,11 @@
 
 #include <QFileDialog>
 #include <QMessageBox>
+#include <boat/db/catalog.hpp>
+#include <boat/db/reflection.hpp>
 #include <boat/gdal/dataset.hpp>
 #include <boat/geometry/raster.hpp>
+#include "db.h"
 #include "formats.h"
 #include "map_view.h"
 
@@ -35,4 +38,25 @@ void map_view::save_png()
     catch (std::exception const& e) {
         QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));
     }
+}
+
+struct ruler {
+    geo::geographic::variant geometry;
+    std::optional<double> measurement;
+};
+
+void map_view::save_ruler()
+try {
+    auto path = save_file(this, "GeoJSON (*.geojson)");
+    if (path.isEmpty())
+        return;
+    ensure_extension(path, "geojson");
+    auto rows = std::array{ruler{*ruler_, ruler_measurement()}};
+    boost::geometry::correct(rows.front().geometry);
+    auto cat = make_gdal_catalog(path.toUtf8().constData(), "GeoJSON");
+    cat->insert(
+        cat->create(boat::db::to_table<ruler>()), boat::db::to_rowset(rows));
+}
+catch (std::exception const& e) {
+    QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));
 }

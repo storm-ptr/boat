@@ -3,30 +3,46 @@
 #include <boat/gui/qt.hpp>
 #include "map_view.h"
 
+namespace geo = boat::geometry;
+namespace bg = boost::geometry;
+
+std::optional<double> map_view::ruler_measurement() const
+{
+    if (auto line = std::get_if<geographic::linestring>(&*ruler_))
+        return bg::length(
+            *line, bg::strategies::length::geographic<bg::strategy::karney>{});
+    if (auto polygon = std::get_if<geographic::polygon>(&*ruler_))
+        return std::abs(bg::area(*polygon));
+    return {};
+}
+
 void map_view::draw_ruler(QPainter& art) const
 {
-    namespace bg = boost::geometry;
-    using linestring = boat::geometry::geographic::linestring;
-    if (ruler_.empty())
+    if (!ruler_)
         return;
-    auto path = QPainterPath{};
-    if (auto xy = project(view(), ruler_))
-        for (auto& part : *xy)
-            path.addPolygon(boat::gui::to_qt(std::get<linestring>(part)));
-    if (!path.elementCount())
+    auto xy = project(view(), *ruler_);
+    if (!xy)
         return;
-    auto length = bg::length(
-        ruler_, bg::strategies::length::geographic<bg::strategy::karney>{});
-    auto end = path.currentPosition().toPoint();
-    if (path.elementCount() == 1 || length == 0.)
-        path.addEllipse(path.currentPosition(), 2, 2);
+    auto box = geo::cartesian_envelope(*xy);
+    auto end = boat::gui::to_qt(box.max_corner()).toPoint();
+    if (!rect().intersects(
+            QRect{boat::gui::to_qt(box.min_corner()).toPoint(), end}))
+        return;
     art.setRenderHint(QPainter::Antialiasing);
-    art.strokePath(path, QPen{Qt::white, 4});
-    art.strokePath(path, QPen{Qt::black, 2});
-    if (!rect().contains(end) && !path.intersects(QRectF{rect()}))
+    art.setBrush(Qt::NoBrush);
+    for (auto pen : {QPen{Qt::white, 4}, QPen{Qt::black, 2}}) {
+        art.setPen(pen);
+        boat::gui::draw_geometry(art)(*xy);
+    }
+    auto value = ruler_measurement();
+    if (!value)
         return;
-    auto text = length < 1000 ? QString::asprintf("%.0f m", length)
-                              : QString::asprintf("%.2f km", length / 1000);
+    auto area = std::holds_alternative<geographic::polygon>(*ruler_);
+    auto scale = area ? 1e6 : 1e3;
+    auto text =
+        *value < scale
+            ? QString::asprintf(area ? "%.0f m²" : "%.0f m", *value)
+            : QString::asprintf(area ? "%.2f km²" : "%.2f km", *value / scale);
     auto label = art.fontMetrics().boundingRect(text).adjusted(-3, -1, 3, 1);
     label.moveTopLeft(
         {std::clamp(end.x() + 6, 0, std::max(0, width() - label.width())),
