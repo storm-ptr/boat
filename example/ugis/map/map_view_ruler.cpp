@@ -6,15 +6,19 @@
 namespace geo = boat::geometry;
 namespace bg = boost::geometry;
 
-std::optional<double> map_view::ruler_measurement() const
-{
-    if (auto line = std::get_if<geographic::linestring>(&*ruler_))
-        return bg::length(
-            *line, bg::strategies::length::geographic<bg::strategy::karney>{});
-    if (auto polygon = std::get_if<geographic::polygon>(&*ruler_))
-        return std::abs(bg::area(*polygon));
-    return {};
-}
+constexpr auto ruler_text = boat::overloaded{
+    [](geo::linestring auto const& line) {
+        auto length = bg::length(
+            line, bg::strategies::length::geographic<bg::strategy::karney>{});
+        return length < 1e3 ? QString::asprintf("%.0f m", length)
+                            : QString::asprintf("%.2f km", length / 1e3);
+    },
+    [](geo::polygon auto const& polygon) {
+        auto area = std::abs(bg::area(polygon));
+        return area < 1e6 ? QString::asprintf("%.0f m\xc2\xb2", area)
+                          : QString::asprintf("%.2f km\xc2\xb2", area / 1e6);
+    },
+    [](auto const&) { return QString{}; }};
 
 void map_view::draw_ruler(QPainter& art) const
 {
@@ -30,19 +34,13 @@ void map_view::draw_ruler(QPainter& art) const
         return;
     art.setRenderHint(QPainter::Antialiasing);
     art.setBrush(Qt::NoBrush);
-    for (auto pen : {QPen{Qt::white, 4}, QPen{Qt::black, 2}}) {
+    for (auto pen : {QPen{Qt::white, 5}, QPen{Qt::black, 3}}) {
         art.setPen(pen);
         boat::gui::draw_geometry(art)(*xy);
     }
-    auto value = ruler_measurement();
-    if (!value)
+    auto text = std::visit(ruler_text, *ruler_);
+    if (text.isEmpty())
         return;
-    auto area = std::holds_alternative<geographic::polygon>(*ruler_);
-    auto scale = area ? 1e6 : 1e3;
-    auto text =
-        *value < scale
-            ? QString::asprintf(area ? "%.0f m²" : "%.0f m", *value)
-            : QString::asprintf(area ? "%.2f km²" : "%.2f km", *value / scale);
     auto label = art.fontMetrics().boundingRect(text).adjusted(-3, -1, 3, 1);
     label.moveTopLeft(
         {std::clamp(end.x() + 6, 0, std::max(0, width() - label.width())),

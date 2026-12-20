@@ -1,9 +1,10 @@
 // Andrew Naplavkov
 
 #include "formats.h"
-#include <QFileDialog>
+#include <QStringList>
 #include <boat/gdal/drivers.hpp>
 #include <map>
+#include "dialogs.h"
 
 using namespace boat::gdal;
 using enum driver_type;
@@ -13,22 +14,6 @@ static QString filter(driver const& drv)
     return QString{"%1 (*.%2)"}.arg(
         QString::fromStdString(drv.long_name),
         QString::fromStdString(drv.extensions).replace(' ', " *."));
-}
-
-QString open_file(QWidget* parent, QString const& filter)
-{
-    return QFileDialog::getOpenFileName(
-        parent, {}, {}, filter, nullptr, QFileDialog::DontUseNativeDialog);
-}
-
-QString save_file(
-    QWidget* parent,
-    QString const& filter,
-    QString const& path,
-    QString* selected)
-{
-    return QFileDialog::getSaveFileName(
-        parent, {}, path, filter, selected, QFileDialog::DontUseNativeDialog);
 }
 
 std::optional<layer_file> select_layer_file(QWidget* parent, bool raster)

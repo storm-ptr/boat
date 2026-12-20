@@ -10,6 +10,7 @@
 class tree_model : public QAbstractItemModel {
 public:
     explicit tree_model(QObject* parent);
+    void add_geometry(QModelIndex const&, boat::geometry::geographic::variant);
     bool busy() { return tasks_.busy(); }
     bool can_paste_to(QModelIndex const&) const;
     bool can_refresh(QModelIndex const&) const;

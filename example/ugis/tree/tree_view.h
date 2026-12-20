@@ -24,7 +24,7 @@ protected:
     void paintEvent(QPaintEvent*) override;
 
 private:
-    void add_scene_actions(QMenu&, QPersistentModelIndex);
+    void add_scene_actions(QMenu&);
     void add_style_actions(QMenu&, QPersistentModelIndex, leaf const&);
     void save_scene();
     map_view& map_;

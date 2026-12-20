@@ -56,6 +56,14 @@ main_window::main_window(QString const& scene_path)
     tabs->setElideMode(Qt::ElideRight);
     tabs->addTab(page, "map");
     tabs->addTab(log, "log");
+    connect(log, &QPlainTextEdit::textChanged, tabs, [tabs, log] {
+        if (tabs->currentWidget() != log)
+            tabs->setTabText(tabs->indexOf(log), "log *");
+    });
+    connect(tabs, &QTabWidget::currentChanged, log, [tabs, log](int index) {
+        if (tabs->widget(index) == log)
+            tabs->setTabText(index, "log");
+    });
 
     auto open_sql = [tabs](auto const& source) {
         auto view = new sql_view{source.address, tabs};

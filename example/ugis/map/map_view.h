@@ -14,10 +14,14 @@ class QMenu;
 
 class map_view : public QWidget {
 public:
+    using geographic = boat::geometry::geographic;
+    using point = geographic::point;
+
     explicit map_view(QWidget* parent = nullptr);
     ~map_view() override;
     QWidget* panel() const;
     void locate(leaf);
+    std::optional<geographic::variant> const& ruler() const { return ruler_; }
     void set_leaves(std::vector<leaf>);
     void set_view(boat::gui::view const&);
     viewport view() const;
@@ -33,9 +37,6 @@ protected:
     void wheelEvent(QWheelEvent*) override;
 
 private:
-    using geographic = boat::geometry::geographic;
-    using point = geographic::point;
-
     struct selection;
 
     void add_ruler_actions(QMenu&, std::optional<point>);
@@ -52,7 +53,6 @@ private:
     static std::optional<point> parse_coordinates(QString const&);
     std::optional<point> point_at(QPointF) const;
     void redraw();
-    std::optional<double> ruler_measurement() const;
     void save_png();
     void save_ruler();
     void schedule_paint();

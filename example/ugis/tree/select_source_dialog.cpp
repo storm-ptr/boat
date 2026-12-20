@@ -11,6 +11,7 @@
 #include <QPushButton>
 #include <QStandardItemModel>
 #include <boat/detail/address.hpp>
+#include "dialogs.h"
 #include "formats.h"
 #include "tree.h"
 

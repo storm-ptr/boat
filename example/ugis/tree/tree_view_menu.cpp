@@ -7,17 +7,11 @@
 #include <QMessageBox>
 #include <QPen>
 #include <boat/detail/uri.hpp>
+#include "dialogs.h"
 #include "formats.h"
 #include "map/map_view.h"
 #include "select_source_dialog.h"
 #include "tree_view.h"
-
-static bool confirm(QWidget* parent, QString const& text)
-{
-    auto buttons = QMessageBox::Yes | QMessageBox::No;
-    return QMessageBox::question(parent, {}, text, buttons, QMessageBox::No) ==
-           QMessageBox::Yes;
-}
 
 void tree_view::add_style_actions(
     QMenu& menu,
@@ -37,7 +31,7 @@ void tree_view::add_style_actions(
         menu.addAction("clear fill", this, [this, idx] {
             model_.set_style(idx, &theme::fill, std::nullopt);
         });
-    add_color("filling color", l.brush().color(), &theme::fill);
+    add_color("fill color", l.brush().color(), &theme::fill);
     add_color("outline color", l.pen().color(), &theme::color);
     menu.addAction(
         "outline width", this, [this, idx, current = l.pen().width()] {
@@ -47,7 +41,6 @@ void tree_view::add_style_actions(
             if (ok)
                 model_.set_style(idx, &theme::width, width);
         });
-    menu.addSeparator();
 }
 
 void tree_view::save_scene()
@@ -64,16 +57,8 @@ void tree_view::save_scene()
         QMessageBox::warning(this, {}, "save scene failed");
 }
 
-void tree_view::add_scene_actions(QMenu& menu, QPersistentModelIndex idx)
+void tree_view::add_scene_actions(QMenu& menu)
 {
-    menu.addAction("mount source", this, [this] {
-        if (auto source = select_source(this))
-            model_.mount(*source);
-    });
-    if (model_.is_mounted(idx))
-        menu.addAction(
-            "unmount source", this, [this, idx] { model_.unmount(idx); });
-    menu.addSeparator();
     menu.addAction("new scene", this, [this] { replace_scene({}); });
     menu.addAction("open scene", this, [this] {
         if (auto path = open_file(this, scene_filter); !path.isEmpty())
@@ -102,27 +87,17 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
     };
 
     add(l || b, "describe in log", [&] { model_.describe(idx); });
-    add(is_vector, "drop layer", [&] {
-        if (confirm(this, "drop layer?"))
-            model_.drop(idx);
-    });
     add(bool(l), "locate on map", [&] { map_.locate(*l); });
-    add(model_.can_refresh(idx), "refresh source", [&] {
-        model_.refresh(idx);
-    });
-    add(bool(b), "rename source", [&] { edit(idx); });
-    add(b && !boat::is_http_url(b->source.address), "sql", [&] {
-        open_sql_(b->source);
-    });
     menu.addSeparator();
+
     if (is_vector)
         add_style_actions(menu, idx, *l);
+    menu.addSeparator();
 
-    add(is_vector, "copy layer", [&] { model_.copy_layer(idx); });
-    add(bool(l), "copy layer as", [&] {
-        if (auto file = select_layer_file(this, l->theme.layer.raster))
-            model_.copy_layer_as(idx, file->path, file->driver);
+    add(is_vector && map_.ruler(), "add ruler geometry", [&] {
+        model_.add_geometry(idx, *map_.ruler());
     });
+    add(is_vector, "copy layer", [&] { model_.copy_layer(idx); });
     add(model_.can_paste_to(idx), "paste layer", [&] {
         auto name = QInputDialog::getText(
             this,
@@ -133,8 +108,30 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
         if (!name.isEmpty())
             model_.paste_layer(idx, name);
     });
+    add(bool(l), "save layer as", [&] {
+        if (auto file = select_layer_file(this, l->theme.layer.raster))
+            model_.copy_layer_as(idx, file->path, file->driver);
+    });
+    add(is_vector, "drop layer", [&] {
+        if (confirm(this, "drop layer?"))
+            model_.drop(idx);
+    });
     menu.addSeparator();
 
-    add_scene_actions(menu, idx);
+    menu.addAction("mount source", this, [this] {
+        if (auto source = select_source(this))
+            model_.mount(*source);
+    });
+    add(model_.can_refresh(idx), "refresh source", [&] {
+        model_.refresh(idx);
+    });
+    add(bool(b), "rename source", [&] { edit(idx); });
+    add(b && !boat::is_http_url(b->source.address), "sql", [&] {
+        open_sql_(b->source);
+    });
+    add(model_.is_mounted(idx), "unmount source", [&] { model_.unmount(idx); });
+    menu.addSeparator();
+
+    add_scene_actions(menu);
     menu.exec(event->globalPos());
 }

@@ -3,10 +3,10 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <boat/db/catalog.hpp>
-#include <boat/db/reflection.hpp>
 #include <boat/gdal/dataset.hpp>
 #include <boat/geometry/raster.hpp>
 #include "db.h"
+#include "dialogs.h"
 #include "formats.h"
 #include "map_view.h"
 
@@ -40,22 +40,19 @@ void map_view::save_png()
     }
 }
 
-struct ruler {
-    geo::geographic::variant geometry;
-    std::optional<double> measurement;
-};
-
 void map_view::save_ruler()
 try {
     auto path = save_file(this, "GeoJSON (*.geojson)");
     if (path.isEmpty())
         return;
     ensure_extension(path, "geojson");
-    auto rows = std::array{ruler{*ruler_, ruler_measurement()}};
-    boost::geometry::correct(rows.front().geometry);
+    auto geom = *ruler_;
+    boost::geometry::correct(geom);
     auto cat = make_gdal_catalog(path.toUtf8().constData(), "GeoJSON");
-    cat->insert(
-        cat->create(boat::db::to_table<ruler>()), boat::db::to_rowset(rows));
+    auto tbl = cat->create(
+        {.table_name = "ruler",
+         .columns = {{.column_name = "geometry", .epsg = 4326}}});
+    cat->insert(tbl, {{"geometry"}, {{boat::db::to_variant(geom)}}});
 }
 catch (std::exception const& e) {
     QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));

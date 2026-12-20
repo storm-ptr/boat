@@ -7,6 +7,7 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <boat/geometry/utility.hpp>
+#include "dialogs.h"
 #include "map_view.h"
 #include "tree/tree.h"
 
@@ -30,13 +31,12 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
         return add([this](point p) { ruler_ = p; });
     boat::geometry::visitor(
         [&](point const& start) {
-            locate(start);
             add([this, start](point p) {
                 ruler_ = geographic::linestring{start, p};
             });
+            locate(start);
         },
         [&](geographic::linestring& line) {
-            locate(line.front());
             add([&line](point p) { line.push_back(p); });
             if (line.size() > 2)
                 edit("close ruler", [this, &line] {
@@ -45,6 +45,7 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
                     polygon.outer().push_back(line.front());
                     ruler_ = std::move(polygon);
                 });
+            locate(line.front());
             edit("remove last ruler point", [this, &line] {
                 if (line.size() == 2)
                     ruler_ = point{line.front()};
@@ -59,7 +60,12 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
                 ruler_ = geographic::linestring{ring.begin(), ring.end() - 2};
             });
         })(*ruler_);
-    edit("clear ruler", [&] { ruler_.reset(); });
+    menu.addAction("clear ruler", this, [this] {
+        if (!confirm(this, "clear ruler?"))
+            return;
+        ruler_.reset();
+        update();
+    });
 }
 
 void map_view::contextMenuEvent(QContextMenuEvent* event)
@@ -67,15 +73,15 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
     auto menu = QMenu{this};
     auto pos = event->pos();
     auto p = point_at(pos);
-    if (p && std::ranges::any_of(
-                 leaves_, [](auto& l) { return !l.theme.layer.raster; }))
-        menu.addAction("identify feature", this, [this, pos, vp = view()] {
-            identify(pos, vp);
-        });
     if (p)
         menu.addAction("copy longitude, latitude", this, [p = *p] {
             QGuiApplication::clipboard()->setText(
                 QString::asprintf("%.6f, %.6f", p.x(), p.y()));
+        });
+    if (p && std::ranges::any_of(
+                 leaves_, [](auto& l) { return !l.theme.layer.raster; }))
+        menu.addAction("identify feature", this, [this, pos, vp = view()] {
+            identify(pos, vp);
         });
     menu.addAction("locate by longitude, latitude", this, [this] {
         auto text =
@@ -83,14 +89,15 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
         if (auto center = parse_coordinates(text))
             center_on(*center);
     });
-    menu.addSeparator();
     if (hit_)
         menu.addAction("locate selection", this, &map_view::locate_selection);
+    menu.addSeparator();
     add_ruler_actions(menu, p);
     menu.addSeparator();
     menu.addAction("save map as PNG", this, &map_view::save_png);
     if (ruler_)
         menu.addAction("save ruler as GeoJSON", this, &map_view::save_ruler);
+    menu.addSeparator();
     menu.addAction("cache statistics in log", this, [this] {
         auto now = cache_->stats();
         auto prev = std::exchange(last_cache_report_, now);

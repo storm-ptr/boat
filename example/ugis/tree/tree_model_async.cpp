@@ -3,10 +3,14 @@
 #include <QDebug>
 #include <boat/db/catalog.hpp>
 #include <boat/db/io.hpp>
+#include <boat/geometry/algorithm.hpp>
+#include <boat/geometry/srs.hpp>
 #include <filesystem>
 #include "copy_layer.h"
 #include "db.h"
 #include "tree_model.h"
+
+namespace geo = boat::geometry;
 
 namespace {
 
@@ -26,7 +30,7 @@ tree_ptrs fetch_children(boat::db::source const& src)
 
 void run(task_group& tasks, auto fn)
 {
-    tasks.run([fn = std::move(fn)](auto tok) {
+    tasks.run([fn = std::move(fn)](auto tok) mutable {
         try {
             fn(tok);
         }
@@ -37,6 +41,38 @@ void run(task_group& tasks, auto fn)
 }
 
 }  // namespace
+
+void tree_model::add_geometry(
+    QModelIndex const& idx,
+    boat::geometry::geographic::variant geom)
+{
+    auto l = item<leaf>(idx);
+    if (!l || l->theme.layer.raster)
+        return;
+    auto per = QPersistentModelIndex{idx};
+    run(tasks_, [this, per, l = *l, geom = std::move(geom)](auto tok) mutable {
+        if (tok.stop_requested())
+            return;
+        auto& layer = l.theme.layer;
+        auto cat = make_catalog(l.address, true);
+        auto tbl = cat->get_table(layer.schema_name, layer.table_name);
+        auto& col = boat::db::find(tbl.columns, layer.column_name);
+        boost::geometry::correct(geom);
+        auto crs = geo::make_srs_variant(col.epsg, col.proj4);
+        auto out = geo::transform(geo::forward(geo::transformation(crs)))(geom);
+        boat::check(!!out, "cannot transform ruler geometry");
+        if (tok.stop_requested())
+            return;
+        cat->insert(tbl, {{col.column_name}, {{boat::db::to_variant(*out)}}});
+        cat.reset();
+        post(this, [this, per] {
+            if (auto l = item<leaf>(per)) {
+                l->cache_key = boat::gui::caches::next_key();
+                Q_EMIT dataChanged(per, per);
+            }
+        });
+    });
+}
 
 void tree_model::copy_layer_as(
     QModelIndex const& idx,

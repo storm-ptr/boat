@@ -5,7 +5,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
-#include <QPushButton>
+#include "dialogs.h"
 #include "map/map_view.h"
 
 tree_view::tree_view(map_view& map, sql_handler open_sql, QWidget* parent)
@@ -27,19 +27,8 @@ tree_view::tree_view(map_view& map, sql_handler open_sql, QWidget* parent)
 
 void tree_view::replace_scene(QString const& path)
 {
-    if (model_.rowCount()) {
-        auto box = QMessageBox{
-            QMessageBox::Question,
-            {},
-            "replace scene?",
-            QMessageBox::Cancel,
-            this};
-        auto replace = box.addButton("replace", QMessageBox::AcceptRole);
-        box.setDefaultButton(QMessageBox::Cancel);
-        box.exec();
-        if (box.clickedButton() != replace)
-            return;
-    }
+    if (model_.rowCount() && !confirm(this, "replace scene?"))
+        return;
     try {
         auto scene = path.isEmpty() ? boat::gui::scene{} : read_scene(path);
         model_.set_scene(scene);
