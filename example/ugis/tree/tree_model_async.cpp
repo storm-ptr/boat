@@ -57,7 +57,6 @@ void tree_model::add_geometry(
         auto cat = make_catalog(l.address, true);
         auto tbl = cat->get_table(layer.schema_name, layer.table_name);
         auto& col = boat::db::find(tbl.columns, layer.column_name);
-        boost::geometry::correct(geom);
         auto crs = geo::make_srs_variant(col.epsg, col.proj4);
         auto out = geo::transform(geo::forward(geo::transformation(crs)))(geom);
         boat::check(!!out, "cannot transform ruler geometry");

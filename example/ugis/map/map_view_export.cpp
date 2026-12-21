@@ -46,13 +46,11 @@ try {
     if (path.isEmpty())
         return;
     ensure_extension(path, "geojson");
-    auto geom = *ruler_;
-    boost::geometry::correct(geom);
     auto cat = make_gdal_catalog(path.toUtf8().constData(), "GeoJSON");
     auto tbl = cat->create(
         {.table_name = "ruler",
          .columns = {{.column_name = "geometry", .epsg = 4326}}});
-    cat->insert(tbl, {{"geometry"}, {{boat::db::to_variant(geom)}}});
+    cat->insert(tbl, {{"geometry"}, {{boat::db::to_variant(*ruler_)}}});
 }
 catch (std::exception const& e) {
     QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));

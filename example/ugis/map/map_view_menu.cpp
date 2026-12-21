@@ -6,21 +6,31 @@
 #include <QGuiApplication>
 #include <QInputDialog>
 #include <QMenu>
-#include <boat/geometry/utility.hpp>
+#include <QMessageBox>
+#include <boat/geometry/algorithm.hpp>
 #include "dialogs.h"
 #include "map_view.h"
 #include "tree/tree.h"
 
 void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
 {
+    using collection = geographic::geometry_collection;
+    using linestring = geographic::linestring;
+    using polygon = geographic::polygon;
     auto locate = [&](point start) {
         menu.addAction(
             "locate ruler start", this, [this, start] { center_on(start); });
     };
     auto edit = [&](char const* title, auto fn) {
         menu.addAction(title, this, [this, fn] {
+            auto prev = ruler_;
             fn();
-            update();
+            auto msg = std::string{};
+            boost::geometry::correct(*ruler_);
+            if (boost::geometry::is_valid(*ruler_, msg))
+                return update();
+            ruler_ = std::move(prev);
+            QMessageBox::warning(this, {}, msg.data());
         });
     };
     auto add = [&](auto fn) {
@@ -29,37 +39,49 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
     };
     if (!ruler_)
         return add([this](point p) { ruler_ = p; });
+    auto gc = std::get_if<collection>(&*ruler_);
+    auto& v = gc ? gc->back() : *ruler_;
+    auto remove = [&](auto fn) { edit("remove last ruler point", fn); };
     boat::geometry::visitor(
         [&](point const& start) {
-            add([this, start](point p) {
-                ruler_ = geographic::linestring{start, p};
-            });
+            add([&v, start](point p) { v = linestring{start, p}; });
             locate(start);
+            if (gc)
+                remove([this, gc] { ruler_ = auto(gc->front()); });
         },
-        [&](geographic::linestring& line) {
+        [&](linestring& line) {
             add([&line](point p) { line.push_back(p); });
             if (line.size() > 2)
-                edit("close ruler", [this, &line] {
-                    auto polygon = geographic::polygon{};
-                    polygon.outer().append_range(line);
-                    polygon.outer().push_back(line.front());
-                    ruler_ = std::move(polygon);
+                edit("close ruler", [this, gc, &line] {
+                    auto pg = gc ? std::get<polygon>(gc->front()) : polygon{};
+                    auto& ring = gc ? pg.inners().emplace_back() : pg.outer();
+                    ring.push_back(line.back());
+                    ring.append_range(line);
+                    ruler_ = std::move(pg);
                 });
             locate(line.front());
-            edit("remove last ruler point", [this, &line] {
+            remove([&v, &line] {
                 if (line.size() == 2)
-                    ruler_ = point{line.front()};
+                    v = point{line.front()};
                 else
                     line.pop_back();
             });
         },
-        [&](geographic::polygon const& polygon) {
-            auto& ring = polygon.outer();
+        [&](polygon& pg) {
+            add([this, &pg](point p) { ruler_ = collection{pg, p}; });
+            auto& holes = pg.inners();
+            auto& ring = holes.empty() ? pg.outer() : holes.back();
             locate(ring.front());
-            edit("remove last ruler point", [this, &ring] {
-                ruler_ = geographic::linestring{ring.begin(), ring.end() - 2};
+            remove([&] {
+                auto ls = linestring{ring.begin() + 1, ring.end() - 1};
+                if (holes.empty())
+                    ruler_ = std::move(ls);
+                else {
+                    holes.pop_back();
+                    ruler_ = collection{pg, std::move(ls)};
+                }
             });
-        })(*ruler_);
+        })(v);
     menu.addAction("clear ruler", this, [this] {
         if (!confirm(this, "clear ruler?"))
             return;
