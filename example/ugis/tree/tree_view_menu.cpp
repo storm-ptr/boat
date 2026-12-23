@@ -95,7 +95,8 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
     menu.addSeparator();
 
     add(is_vector && map_.ruler(), "add ruler geometry", [&] {
-        model_.add_geometry(idx, *map_.ruler());
+        if (confirm(this, "add ruler geometry to " + l->name() + "?"))
+            model_.add_geometry(idx, *map_.ruler());
     });
     add(is_vector, "copy layer", [&] { model_.copy_layer(idx); });
     add(model_.can_paste_to(idx), "paste layer", [&] {

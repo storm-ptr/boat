@@ -10,7 +10,6 @@
 namespace boat::gdal::fields {
 
 struct fid {
-    static constexpr auto kind = db::kind<int>::value;
     static constexpr auto type = OFTInteger64;
     std::string name;
 

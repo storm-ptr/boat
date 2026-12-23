@@ -4,7 +4,7 @@
 #define BOAT_GDAL_FIELDS_GEOMETRY_HPP
 
 #include <boat/db/adapted/adapted.hpp>
-#include <boat/gdal/detail/adapted/geometry.hpp>
+#include <boat/gdal/detail/utility.hpp>
 
 namespace boat::gdal::fields {
 
@@ -38,14 +38,26 @@ struct geometry {
 
     db::variant read(OGRFeatureH feat) const
     {
-        auto wkb = get_geometry(feat, index);
-        return wkb.empty() ? db::variant{} : db::variant{std::move(wkb)};
+        auto geom = OGR_F_GetGeomFieldRef(feat, index);
+        auto len = geom && !OGR_G_IsEmpty(geom) ? OGR_G_WkbSizeEx(geom) : 0u;
+        if (!len)
+            return {};
+        auto wkb = blob{len, std::byte{}};
+        check(OGR_G_ExportToWkb(
+            geom,
+            std::endian::native == std::endian::little ? wkbNDR : wkbXDR,
+            reinterpret_cast<unsigned char*>(wkb.data())));
+        return wkb;
     }
 
     void write(OGRFeatureH feat, db::variant const& var, int) const
     {
-        if (var)
-            set_geometry(feat, index, std::get<blob>(var));
+        if (!var)
+            return;
+        auto& wkb = std::get<blob>(var);
+        auto geom = OGRGeometryH{};
+        check(OGR_G_CreateFromWkbEx(wkb.data(), 0, &geom, wkb.size()));
+        check(OGR_F_SetGeomFieldDirectly(feat, index, geom));
     }
 };
 

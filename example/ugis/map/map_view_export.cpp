@@ -1,6 +1,5 @@
 // Andrew Naplavkov
 
-#include <QFileDialog>
 #include <QMessageBox>
 #include <boat/db/catalog.hpp>
 #include <boat/gdal/dataset.hpp>
@@ -15,7 +14,7 @@ using namespace boat::gdal;
 
 void map_view::save_png()
 {
-    auto path = QFileDialog::getSaveFileName(this, {}, {}, "PNG (*.png)");
+    auto path = save_file(this, "PNG (*.png)");
     if (path.isEmpty())
         return;
     try {

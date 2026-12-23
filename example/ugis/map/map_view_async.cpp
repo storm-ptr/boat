@@ -94,7 +94,7 @@ void draw_layers(
 void map_view::identify(QPoint cursor, viewport vp)
 {
     clear_identify();
-    watch_task(query_tasks_.run([=, leaves = leaves_](auto tok) {
+    watch_task(query_tasks_.run([=, this, leaves = leaves_](auto tok) {
         auto hit = identify_feature(leaves, cursor, vp, cache_, tok);
         post(this, [this, tok, hit = std::move(hit)] mutable {
             if (tok.stop_requested())
@@ -108,9 +108,9 @@ void map_view::identify(QPoint cursor, viewport vp)
 void map_view::locate(leaf l)
 {
     query_tasks_.request_stop();
-    watch_task(query_tasks_.run([=, l = std::move(l)](auto tok) {
+    watch_task(query_tasks_.run([this, l = std::move(l)](auto tok) {
         try {
-            post(this, [=, mid = any_lonlat(l, tok)] {
+            post(this, [this, tok, mid = any_lonlat(l, tok)] {
                 if (!tok.stop_requested() && mid)
                     center_on(*mid);
             });
@@ -133,7 +133,7 @@ void map_view::redraw()
     auto [view, ext] = this->view();
     if (ext.x() <= 0 || ext.y() <= 0)
         return;
-    watch_task(render_tasks_.run([=, leaves = leaves_](auto tok) {
+    watch_task(render_tasks_.run([=, this, leaves = leaves_](auto tok) {
         if (tok.stop_requested())
             return;
         auto crs = geo::ortho(view.center);
@@ -157,7 +157,7 @@ void map_view::redraw()
         if (tok.stop_requested())
             return;
         art.end();
-        post(this, [=, img = std::move(img)] mutable {
+        post(this, [=, this, img = std::move(img)] mutable {
             if (tok.stop_requested())
                 return;
             img_ = std::move(img);

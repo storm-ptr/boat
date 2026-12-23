@@ -7,7 +7,6 @@
 #include <boat/gui/detail/raster.hpp>
 
 namespace boat::gui {
-namespace detail {
 
 wxGraphicsPath& add(geometry::curve auto&& in, wxGraphicsPath& out)
 {
@@ -17,26 +16,23 @@ wxGraphicsPath& add(geometry::curve auto&& in, wxGraphicsPath& out)
     return out;
 }
 
-}  // namespace detail
-
 inline auto draw_geometry(wxGraphicsContext& out)
 {
     return geometry::visitor(
         [&](geometry::point auto&& v) { out.DrawEllipse(v.x(), v.y(), 1, 1); },
         [&](geometry::linestring auto&& v) {
             auto path = out.CreatePath();
-            out.StrokePath(detail::add(v, path));
+            out.StrokePath(add(v, path));
         },
         [&](geometry::polygon auto&& v) {
             auto path = out.CreatePath();
-            detail::add(v.outer(), path).CloseSubpath();
+            add(v.outer(), path).CloseSubpath();
             for (auto& item : v.inners())
-                detail::add(item, path).CloseSubpath();
+                add(item, path).CloseSubpath();
             out.DrawPath(path);
         });
 }
 
-/// Affine matrices map pixels to spatial coordinates.
 void draw_image(
     execution_policy auto policy,
     rgba8_view auto in,
@@ -45,7 +41,6 @@ void draw_image(
     wxGraphicsContext& out,
     geometry::matrix const& out_affine,
     geometry::srs_spec auto&& out_crs)
-    requires(sizeof(wxImage::RGBValue) == 3)
 {
     auto img = wxImage{};
     wxDouble w, h;
@@ -61,10 +56,10 @@ void draw_image(
         [&](int w, int h) {
             img = wxImage{w, h};
             img.InitAlpha();
-            return [rgb = reinterpret_cast<wxImage::RGBValue*>(img.GetData()),
-                    alpha = img.GetAlpha()](auto i, auto px) {
-                rgb[i] = {px[0], px[1], px[2]};
-                alpha[i] = px[3];
+            return [rgb = img.GetData(), a = img.GetAlpha()](auto i, auto px) {
+                for (int j{}; j < 3; ++j)
+                    rgb[3 * i + j] = px[j];
+                a[i] = px[3];
             };
         });
     if (rect) {

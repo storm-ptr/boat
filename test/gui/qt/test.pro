@@ -1,5 +1,5 @@
 QT = concurrent core gui widgets
-CONFIG += c++latest console warn_off
+CONFIG += c++2b console warn_off
 CONFIG -= app_bundle
 DEFINES += QT_NO_KEYWORDS
 SOURCES = *.cpp
@@ -7,6 +7,8 @@ INCLUDEPATH += ../../../include
 TARGET = run
 
 windows:{
+DEFINES += WIN32_LEAN_AND_MEAN
+QMAKE_CXXFLAGS_CXX2B = -std:c++23
 QMAKE_CXXFLAGS += -EHsc -bigobj
 LIBS += \
   -L$$(LIB)\
@@ -27,6 +29,7 @@ QMAKE_EXTRA_TARGETS += reset test
 }
 
 unix:!macx {
+QMAKE_CXXFLAGS_GNUCXX2B = -std=gnu++23
 CONFIG += link_pkgconfig
 PKGCONFIG += \
   gdal \

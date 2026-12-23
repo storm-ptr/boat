@@ -45,9 +45,11 @@ auto draw_variant(
     };
     auto ref = adl_ref{out};
     auto fn =
-        op(geo::transform(
-            geo::forward(geo::transformation(out_crs)),
-            geo::backward(out_affine)));
+        op(std::bind_front(
+            geo::transform(
+                geo::forward(geo::transformation(out_crs)),
+                geo::backward(out_affine)),
+            geo::transform_policy::skip));
     return overloaded{
         [ref, fn = std::move(fn)](vector const& in) {
             for (auto& ll : in.geoms)

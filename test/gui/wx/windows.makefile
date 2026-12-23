@@ -1,4 +1,4 @@
-CXXFLAGS=-std:c++latest -EHsc -bigobj -O2 -W3 -WX -Wv:18 -D_UNICODE -DwxDEBUG_LEVEL=0 -DWXUSINGDLL -MD $(CXXFLAGS)
+CXXFLAGS=-std:c++23 -EHsc -bigobj -O2 -W3 -WX -Wv:18 -D_UNICODE -DwxDEBUG_LEVEL=0 -DWXUSINGDLL -MD -DWIN32_LEAN_AND_MEAN $(CXXFLAGS)
 EXECUTABLE=run.exe
 INCLUDE=..\..\..\include\;$(WXWIN)\include;$(WXWIN)\lib\vc14x_x64_dll\mswu;$(INCLUDE)
 LIB=$(WXWIN)\lib\vc14x_x64_dll;$(LIB)

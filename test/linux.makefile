@@ -1,6 +1,6 @@
 CXX ?= g++-15
 CPPFLAGS += -DBOAT_TEST_PASSWORD=$(TEST_PASSWORD) -DBOAT_TEST_MYSQL_HOST=$(TEST_MYSQL_HOST) -DBOAT_TEST_POSTGRES_HOST=$(TEST_POSTGRES_HOST)
-CXXFLAGS += -std=gnu++2c -O2 -w -I../include $(shell pkg-config --cflags $(PACKAGES))
+CXXFLAGS += -std=gnu++23 -O2 -w -I../include $(shell pkg-config --cflags $(PACKAGES))
 LDLIBS += $(shell pkg-config --libs $(PACKAGES))
 
 EXECUTABLE = run

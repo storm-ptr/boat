@@ -4,23 +4,46 @@
 #define BOAT_GDAL_FIELDS_ATTRIBUTE_HPP
 
 #include <boat/db/adapted/adapted.hpp>
-#include <boat/gdal/detail/adapted/date_time.hpp>
+#include <boat/gdal/detail/utility.hpp>
 
 namespace boat::gdal::fields {
 
-inline OGRFieldType to_type(std::string_view kind)
+using duration = std::chrono::duration<double>;
+using time_point = std::chrono::sys_time<duration>;
+
+inline time_point get_date_time(OGRFeatureH feat, int index)
 {
-    if (kind == db::kind<int>::value)
-        return OFTInteger64;
-    if (kind == db::kind<float>::value)
-        return OFTReal;
-    if (kind == db::kind<std::string>::value)
-        return OFTString;
-    if (kind == db::kind<blob>::value)
-        return OFTBinary;
-    if (kind == db::kind<time_point>::value)
-        return OFTDateTime;
-    throw std::runtime_error(concat("OGRFieldType ", kind));
+    namespace sc = std::chrono;
+    int year, month, day, hour, minute, tz;
+    float second;
+    boat::check(
+        OGR_F_GetFieldAsDateTimeEx(
+            feat, index, &year, &month, &day, &hour, &minute, &second, &tz),
+        "OGR_F_GetFieldAsDateTimeEx");
+    auto ymd = sc::year(year) / month / day;
+    auto offset = tz > OGR_TZFLAG_LOCALTIME
+                      ? sc::minutes{15 * (tz - OGR_TZFLAG_UTC)}
+                      : sc::minutes{};
+    return sc::sys_days(ymd) + sc::hours(hour) + sc::minutes(minute) +
+           duration(second) - offset;
+}
+
+inline void set_date_time(OGRFeatureH feat, int index, time_point tp, int tz)
+{
+    namespace sc = std::chrono;
+    auto days = sc::floor<sc::days>(tp);
+    auto ymd = sc::year_month_day{days};
+    auto hms = sc::hh_mm_ss{tp - days};
+    OGR_F_SetFieldDateTimeEx(
+        feat,
+        index,
+        static_cast<int>(ymd.year()),
+        static_cast<unsigned>(ymd.month()),
+        static_cast<unsigned>(ymd.day()),
+        hms.hours().count(),
+        hms.minutes().count(),
+        static_cast<float>(hms.seconds().count() + hms.subseconds().count()),
+        tz);
 }
 
 struct attribute {
@@ -35,25 +58,6 @@ struct attribute {
             .name = OGR_Fld_GetNameRef(fld),
             .type = OGR_Fld_GetType(fld),
             .index = index};
-    }
-
-    std::string_view kind() const
-    {
-        switch (type) {
-            case OFTDateTime:
-                return db::kind<time_point>::value;
-            case OFTInteger:
-            case OFTInteger64:
-                return db::kind<int>::value;
-            case OFTReal:
-                return db::kind<float>::value;
-            case OFTString:
-                return db::kind<std::string>::value;
-            case OFTBinary:
-                return db::kind<blob>::value;
-            default:
-                return {};
-        }
     }
 
     db::variant read(OGRFeatureH feat) const

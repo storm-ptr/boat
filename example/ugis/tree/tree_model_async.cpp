@@ -30,7 +30,7 @@ tree_ptrs fetch_children(boat::db::source const& src)
 
 void run(task_group& tasks, auto fn)
 {
-    tasks.run([fn = std::move(fn)](auto tok) mutable {
+    tasks.run([fn = std::move(fn)](auto tok) {
         try {
             fn(tok);
         }
@@ -50,7 +50,7 @@ void tree_model::add_geometry(
     if (!l || l->theme.layer.raster)
         return;
     auto per = QPersistentModelIndex{idx};
-    run(tasks_, [this, per, l = *l, geom = std::move(geom)](auto tok) mutable {
+    run(tasks_, [this, per, l = *l, geom = std::move(geom)](auto tok) {
         if (tok.stop_requested())
             return;
         auto& layer = l.theme.layer;
@@ -58,7 +58,8 @@ void tree_model::add_geometry(
         auto tbl = cat->get_table(layer.schema_name, layer.table_name);
         auto& col = boat::db::find(tbl.columns, layer.column_name);
         auto crs = geo::make_srs_variant(col.epsg, col.proj4);
-        auto out = geo::transform(geo::forward(geo::transformation(crs)))(geom);
+        auto fwd = geo::transform(geo::forward(geo::transformation(crs)));
+        auto out = fwd(geom);
         boat::check(!!out, "cannot transform ruler geometry");
         if (tok.stop_requested())
             return;
@@ -90,7 +91,7 @@ void tree_model::copy_layer_as(
         else
             copy_vector(l, adr.data(), drv.data(), lyr.table_name.data(), tok);
         make_catalog(adr);
-        post(this, [=] {
+        post(this, [=, this] {
             if (tok.stop_requested())
                 return;
             mount(
@@ -131,7 +132,7 @@ void tree_model::drop(QModelIndex const& idx)
     auto adr = l->address;
     auto scm = l->theme.layer.schema_name;
     auto tbl = l->theme.layer.table_name;
-    run(tasks_, [=](auto tok) {
+    run(tasks_, [=, this](auto tok) {
         if (tok.stop_requested())
             return;
         make_catalog(adr, true)->drop(scm, tbl);

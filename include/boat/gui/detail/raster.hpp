@@ -28,8 +28,8 @@ std::optional<geometry::raster::box> draw_image(
     auto num_points = std::max<>({iw, ih, 4}) / 4;
     auto points = geo::box_interpolate(
         in_box, size_t(2 * std::sqrt(num_points)), num_points);
-    auto out_box =
-        in_to_out(std::move(points)).transform(geo::cartesian_envelope);
+    auto out_box = in_to_out(geo::transform_policy::skip, points)
+                       .transform(geo::cartesian_envelope);
     auto clipped = geo::cartesian::box{};
     if (!out_box || !boost::geometry::intersection(*out_box, out_rect, clipped))
         return {};

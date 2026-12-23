@@ -12,10 +12,10 @@ namespace boat::gui {
 
 constexpr auto to_qt = overloaded{
     [](geometry::point auto&& v) { return QPointF(v.x(), v.y()); },
-    [](this auto&& self, geometry::curve auto&& v) -> QList<QPointF> {
+    [](this auto&& self, geometry::curve auto&& v) {
         return v | std::views::transform(self) | std::ranges::to<QList>();
     },
-    [](this auto&& self, geometry::polygon auto&& v) -> QPainterPath {
+    [](this auto&& self, geometry::polygon auto&& v) {
         auto ret = QPainterPath{};
         ret.addPolygon(self(v.outer()));
         for (auto& item : v.inners())
@@ -31,7 +31,6 @@ inline auto draw_geometry(QPainter& out)
         [&](geometry::polygon auto&& v) { out.drawPath(to_qt(v)); });
 }
 
-/// Affine matrices map pixels to spatial coordinates.
 void draw_image(
     execution_policy auto policy,
     rgba8_view auto in,

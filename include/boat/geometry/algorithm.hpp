@@ -57,37 +57,58 @@ inline auto buffer(double distance, size_t num_points)
     };
 }
 
-/// Collections skip failures and succeed if nonempty.
-template <tagged T1, same_tag<T1> T2>
-bool transform(T1 const& a, T2& b, auto const& strategy)
+enum class transform_policy { stop, skip };
+
+template <tagged T1, same_tag<T1> T2, class Strategy>
+bool transform(
+    transform_policy policy,
+    T1 const& geom1,
+    T2& geom2,
+    Strategy const& strategy)
 {
     if constexpr (single<T1>)
-        return boost::geometry::transform(a, b = {}, strategy);
+        return boost::geometry::transform(geom1, geom2 = {}, strategy);
     else if constexpr (multi<T1>) {
-        b = {};
-        for (auto const& v : a)
-            if (!geometry::transform(v, b.emplace_back(), strategy))
-                b.pop_back();
-        return !b.empty();
+        geom2 = {};
+        for (auto const& v : geom1)
+            if (!transform(policy, v, geom2.emplace_back(), strategy)) {
+                if (policy == transform_policy::stop)
+                    return false;
+                geom2.pop_back();
+            }
+        return !geom2.empty();
     }
-    else {
-        auto vis = [&]<class T>(T const& v) {
-            return geometry::transform(
-                v, b.template emplace<variant_index_v<T>>(), strategy);
-        };
-        return std::visit(vis, a);
-    }
+    else
+        return std::visit(
+            [&]<class T>(T const& v) {
+                return transform(
+                    policy,
+                    v,
+                    geom2.template emplace<variant_index_v<T>>(),
+                    strategy);
+            },
+            geom1);
 }
 
-/// Returns std::nullopt if none succeed.
+template <tagged T1, same_tag<T1> T2, class Strategy>
+bool transform(T1 const& geom1, T2& geom2, Strategy const& strategy)
+{
+    return transform(transform_policy::stop, geom1, geom2, strategy);
+}
+
 auto transform(auto const&... strategies)
 {
-    return [strategy = pipeline(strategies...)]<tagged T>(T const& a) {
-        auto b = std::make_optional<T>();
-        if (!geometry::transform(a, *b, strategy))
-            b.reset();
-        return b;
-    };
+    return overloaded{
+        [strategy = pipeline(strategies...)]<tagged T>(
+            transform_policy policy, T const& geom) {
+            auto ret = std::make_optional<T>();
+            if (!transform(policy, geom, *ret, strategy))
+                ret.reset();
+            return ret;
+        },
+        [](this auto&& self, tagged auto const& geom) {
+            return self(transform_policy::stop, geom);
+        }};
 }
 
 }  // namespace boat::geometry

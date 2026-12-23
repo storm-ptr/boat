@@ -1,1 +1,7 @@
 /_doxygen/
+/example/ugis/.qmake.stash
+/example/ugis/Makefile
+/example/ugis/Makefile.Debug
+/example/ugis/Makefile.Release
+/example/ugis/debug/
+/example/ugis/release/

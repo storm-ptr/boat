@@ -1,12 +1,13 @@
 QT = concurrent core gui widgets
 QT.core.CONFIG -= moc
-CONFIG += c++latest warn_off
+CONFIG += c++2b warn_off
 DEFINES += QT_NO_KEYWORDS
 SOURCES = $$files(*.cpp) $$files(map/*.cpp) $$files(tree/*.cpp)
 HEADERS = $$files(*.h) $$files(map/*.h) $$files(tree/*.h)
 INCLUDEPATH += $$PWD/../../include
 
 windows:{
+QMAKE_CXXFLAGS_CXX2B = -std:c++23
 QMAKE_CXXFLAGS += -EHsc -bigobj -MP2
 LIBS += \
   -L$$(LIB)\
@@ -25,6 +26,7 @@ QMAKE_EXTRA_TARGETS += reset
 }
 
 unix:!macx {
+QMAKE_CXXFLAGS_GNUCXX2B = -std=gnu++23
 CONFIG += link_pkgconfig
 PKGCONFIG += \
   gdal \

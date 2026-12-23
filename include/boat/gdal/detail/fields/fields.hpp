@@ -12,18 +12,31 @@ namespace boat::gdal::fields {
 
 using field = std::variant<fid, attribute, geometry>;
 
+inline constexpr std::pair<OGRFieldType, std::string_view> types[] = {
+    {OFTInteger64, db::kind<int>::value},
+    {OFTReal, db::kind<float>::value},
+    {OFTString, db::kind<std::string>::value},
+    {OFTBinary, db::kind<blob>::value},
+    {OFTDateTime, db::kind<time_point>::value}};
+
+inline OGRFieldType to_type(std::string_view kind)
+{
+    for (auto [type, name] : types)
+        if (name == kind)
+            return type;
+    throw std::runtime_error(concat("OGRFieldType ", kind));
+}
+
 constexpr auto to_column = overloaded{
-    [](fid const& v) {
-        return db::column{
-            .kind{v.kind},
+    [](auto const& v) {
+        auto ret = db::column{
             .column_name = v.name,
             .type_name = to_lower(OGR_GetFieldTypeName(v.type))};
-    },
-    [](attribute const& v) {
-        return db::column{
-            .kind{v.kind()},
-            .column_name = v.name,
-            .type_name = to_lower(OGR_GetFieldTypeName(v.type))};
+        auto type = v.type == OFTInteger ? OFTInteger64 : v.type;
+        for (auto [ogr, kind] : types)
+            if (ogr == type)
+                ret.kind = kind;
+        return ret;
     },
     [](geometry const& v) {
         return db::column{

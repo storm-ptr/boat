@@ -87,7 +87,7 @@ inline auto densify_and_clip(double resolution, geographic::polygon const& mask)
             requires std::same_as<d2_t<T>, geographic>
         {
             auto ret = std::make_optional<geographic::geometry_collection>();
-            auto append = [&](auto const& part) {
+            auto add = [&](auto const& part) {
                 if (auto xy = ll_to_px(part)) {
                     ret->emplace_back(std::move(*xy));
                     return true;
@@ -97,11 +97,10 @@ inline auto densify_and_clip(double resolution, geographic::polygon const& mask)
             visitor([&]<single G>(G const& v) {
                 auto dense = G{};
                 boost::geometry::densify(v, dense, step, detail::karney{});
-                if (append(dense))
+                if (add(dense))
                     return;
                 if constexpr (!point<G>)
-                    std::ranges::for_each(
-                        detail::clip(dense, mask, step), append);
+                    std::ranges::for_each(detail::clip(dense, mask, step), add);
             })(geom);
             if (ret->empty())
                 ret.reset();

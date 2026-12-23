@@ -53,7 +53,8 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
             add([&line](point p) { line.push_back(p); });
             if (line.size() > 2)
                 edit("close ruler", [this, gc, &line] {
-                    auto pg = gc ? std::get<polygon>(gc->front()) : polygon{};
+                    auto pg = gc ? std::get<polygon>(std::move(gc->front()))
+                                 : polygon{};
                     auto& ring = gc ? pg.inners().emplace_back() : pg.outer();
                     ring.push_back(line.back());
                     ring.append_range(line);
@@ -61,10 +62,9 @@ void map_view::add_ruler_actions(QMenu& menu, std::optional<point> p)
                 });
             locate(line.front());
             remove([&v, &line] {
-                if (line.size() == 2)
+                line.pop_back();
+                if (line.size() == 1)
                     v = point{line.front()};
-                else
-                    line.pop_back();
             });
         },
         [&](polygon& pg) {

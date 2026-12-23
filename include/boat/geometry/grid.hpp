@@ -23,8 +23,9 @@ geographic::grid geographic_interpolate(
     auto area = 1LL * ext.x() * ext.y();
     auto n = size_t(area * .5 * std::pow(length(*px) / meters, 2)) + 1;
     auto mbr = geographic::box{{}, geographic{}(ext)};
-    auto points =
-        px_to_ll(box_interpolate(mbr, size_t(2 * std::sqrt(n)) + 1, n));
+    auto points = px_to_ll(
+        transform_policy::skip,
+        box_interpolate(mbr, size_t(2 * std::sqrt(n)) + 1, n));
     if (!points)
         return {};
     auto ret = geographic::grid{};
@@ -71,8 +72,8 @@ std::vector<cartesian::box> make_boxes(
         auto a = ll.min_corner(), b = ll.max_corner();
         if (a.y() <= -90. || b.y() >= 90.)
             return;
-        for (auto& part : detail::split_at_antimeridian(ll))
-            if (auto xy = fwd(box_interpolate(part, 2, 0)))
+        for (auto& v : detail::split_at_antimeridian(ll))
+            if (auto xy = fwd(transform_policy::skip, box_interpolate(v, 2, 0)))
                 ret.push_back(cartesian_envelope(*xy));
     };
     for (auto& lvl : footprint | std::views::reverse) {
