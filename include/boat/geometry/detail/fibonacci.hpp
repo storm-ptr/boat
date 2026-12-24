@@ -30,6 +30,13 @@ struct priority_point {
     }
 };
 
+inline double phi_phase(double n)
+{
+    constexpr auto a = numbers::inv_phi;  //< a^2 + a = 1
+    static const auto tail = std::fma(-a, a, 1 - a) / numbers::sqrt_5;
+    return std::fma(n, a, -std::round(n * a)) + n * tail;
+}
+
 template <class T = boost::container::static_vector<size_t, 4>>
 T inverse_fibonacci(geographic::point const& p, size_t num_points)
 {
@@ -44,13 +51,11 @@ T inverse_fibonacci(geographic::point const& p, size_t num_points)
         std::log(
             num::sqrt_5 * num::pi * num_points * std::pow(std::sin(polar), 2));
     k = std::max<>(2., std::floor(k));
-    auto fk = std::pow(num::phi, static_cast<size_t>(k)) / num::sqrt_5;
-    auto f0 = std::round(fk);
-    auto f1 = std::round(fk * num::phi);
+    auto fk = std::pow(num::phi, k) / num::sqrt_5;
+    auto f0 = std::round(fk), f1 = std::round(fk * num::phi);
     auto inv_size = 1. / num_points;
     auto b = boost::qvm::mat{
-        {{2 * num::pi * (frac((f0 + 1) * num::inv_phi) - num::inv_phi),
-          2 * num::pi * (frac((f1 + 1) * num::inv_phi) - num::inv_phi)},
+        {{2 * num::pi * phi_phase(f0), 2 * num::pi * phi_phase(f1)},
          {-2 * f0 * inv_size, -2 * f1 * inv_size}}};
     auto c =
         inverse(b) * boost::qvm::vec{{azimuth, std::cos(polar) - 1 + inv_size}};
@@ -61,7 +66,7 @@ T inverse_fibonacci(geographic::point const& p, size_t num_points)
         auto z = dot(boost::qvm::row<1>(b), c + boost::qvm::vec{{x, y}}) + 1 -
                  inv_size;
         z = 2 * std::clamp(z, -1., 1.) - z;
-        ret.push_back(static_cast<size_t>(num_points * (1 - z) / 2));
+        ret.push_back(size_t(num_points * (1 - z) / 2));
     }
     return ret;
 }
@@ -76,9 +81,9 @@ struct fibonacci {
 
     geographic::point operator[](size_t n) const
     {
-        auto azimuth = 2 * numbers::pi * frac(n * numbers::inv_phi);
+        auto t = phi_phase(double(n));
         auto polar = std::acos(1 - 2 * (n + .5) / num_points);
-        return {azimuth * numbers::radian - 180, polar * numbers::radian - 90};
+        return {360 * (t - std::floor(t)) - 180, polar * numbers::radian - 90};
     }
 
     size_t nearest(geographic::point const& p) const
@@ -114,8 +119,7 @@ struct fibonacci {
 
 constexpr auto fibonacci_levels =
     std::views::iota(0uz) |
-    std::views::transform([](auto n) { return pow2(2 * n); }) |
-    std::views::transform([](auto n) { return fibonacci(n); });
+    std::views::transform([](auto n) { return fibonacci{pow2(2 * n)}; });
 
 }  // namespace boat::geometry
 

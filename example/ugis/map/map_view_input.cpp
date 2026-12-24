@@ -12,7 +12,7 @@ namespace {
 
 constexpr auto lon_max = 180.;
 constexpr auto lat_max = 85.;
-constexpr auto res_min = 0.5972;
+constexpr auto res_min = 0.1493;
 constexpr auto res_max = 19'567.88;
 
 std::optional<boat::gui::view> bounded(boat::gui::view v)

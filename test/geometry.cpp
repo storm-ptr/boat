@@ -81,7 +81,7 @@ BOOST_AUTO_TEST_CASE(geometry_endian)
 BOOST_AUTO_TEST_CASE(geometry_fibonacci_monotonic)
 {
     auto lim = 50;
-    for (auto fib : fibonacci_levels | std::views::take(18))
+    for (auto fib : fibonacci_levels | std::views::take(23))
         for (auto p : geographic_random() | std::views::take(lim)) {
             auto prev = 0.;
             auto indices = std::unordered_set<size_t>{};
