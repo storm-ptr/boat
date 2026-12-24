@@ -141,11 +141,14 @@ jobs:
         shell: pwsh
         run: |
           $root = "$env:GITHUB_WORKSPACE\$env:UGIS_ARTIFACT"
-          New-Item -ItemType Directory $root | Out-Null
-          Copy-Item example\ugis\release\ugis.exe $root
-          & "$env:QT_ROOT\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw "$root\ugis.exe"
-          Copy-Item "$env:OSGEO4W_ROOT\bin\*.dll" $root
-          Remove-Item "$root\mod_spatialite.dll" -ErrorAction SilentlyContinue
+          $bin = "$root\bin"
+          $proj = "$root\share\proj"
+          New-Item -ItemType Directory $bin, $proj | Out-Null
+          Copy-Item example\ugis\release\ugis.exe $bin
+          & "$env:QT_ROOT\bin\windeployqt.exe" --release --no-translations --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw "$bin\ugis.exe"
+          Copy-Item "$env:OSGEO4W_ROOT\bin\*.dll", "$env:OSGEO4W_ROOT\bin\curl-ca-bundle.crt" $bin
+          Remove-Item "$bin\mod_spatialite.dll" -ErrorAction SilentlyContinue
+          Copy-Item "$env:OSGEO4W_ROOT\share\proj\proj.db", "$env:OSGEO4W_ROOT\share\proj\proj.ini" $proj
 
       - uses: actions/upload-artifact@v7
         with:
@@ -165,7 +168,8 @@ jobs:
       - name: Verify the bundle
         shell: pwsh
         run: |
-          $process = Start-Process .\ugis.exe -PassThru -WindowStyle Hidden
+          if (!(Get-Item .\share\proj\proj.db).Length) { throw "Missing or empty proj.db" }
+          $process = Start-Process .\bin\ugis.exe -PassThru -WindowStyle Hidden
           Start-Sleep 10
           if ($process.HasExited) { throw "ugis exited unexpectedly with status $($process.ExitCode)" }
           Stop-Process -Id $process.Id

@@ -154,6 +154,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes "./$UGIS_PACKAGE" xauth xvfb
           test "$(command -v ugis)" = "/usr/bin/ugis"
+          test -s /usr/share/proj/proj.db
           dpkg-query --show --showformat='${Status}\n${Version}\n' ugis
           timeout --kill-after=5s 10s xvfb-run --auto-servernum ugis && status=$? || status=$?
           [ "$status" -eq 124 ] || { echo "installed ugis exited unexpectedly with status $status" >&2; exit 1; }

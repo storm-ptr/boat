@@ -46,8 +46,8 @@ ugis
 
 Extract the archive and run:
 
-```sh
-ugis.exe
+```cmd
+bin\ugis.exe
 ```
 
 </details>
