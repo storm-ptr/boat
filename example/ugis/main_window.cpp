@@ -74,6 +74,9 @@ main_window::main_window(QString const& scene_path)
         view->setFocus();
     };
     auto tree = new tree_view{*map, open_sql, this};
+    connect(tree->model(), &QAbstractItemModel::modelReset, tabs, [tabs, page] {
+        tabs->setCurrentWidget(page);  //< show map tab
+    });
 
     auto splitter = new QSplitter{Qt::Horizontal, this};
     splitter->addWidget(tree);
