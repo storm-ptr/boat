@@ -25,7 +25,7 @@ concept rgba8_view =
 struct raster {
     boost::gil::rgba8_image_t rgba;
     geometry::matrix affine;  ///< Maps pixels to spatial coordinates.
-    geometry::srs_variant crs;
+    std::variant<geometry::srs::epsg, geometry::srs::proj4> crs;
 };
 
 using variant = std::variant<vector, raster>;
@@ -35,7 +35,7 @@ auto draw_variant(
     execution_policy auto policy,
     auto& out,
     geometry::matrix const& out_affine,
-    geometry::srs_variant const& out_crs,
+    geometry::projection_parameters auto const& out_crs,
     Op op = {})
 {
     namespace geo = geometry;
@@ -44,27 +44,22 @@ auto draw_variant(
         operator decltype(out)() const { return value; }
     };
     auto ref = adl_ref{out};
-    auto fn =
+    auto ll2px =
         op(std::bind_front(
-            geo::transform(
-                geo::forward(geo::transformation(out_crs)),
-                geo::backward(out_affine)),
+            geo::transform(geo::forward(out_crs), geo::backward(out_affine)),
             geo::transform_policy::skip));
     return overloaded{
-        [ref, fn = std::move(fn)](vector const& in) {
+        [ref, ll2px = std::move(ll2px)](vector const& in) {
             for (auto& ll : in.geoms)
-                if (auto xy = fn(ll))
-                    draw_geometry(ref)(*xy);
+                if (auto px = ll2px(ll))
+                    draw_geometry(ref)(*px);
         },
         [=](raster const& in) {
-            draw_image(
-                policy,
-                const_view(in.rgba),
-                in.affine,
-                in.crs,
-                ref,
-                out_affine,
-                out_crs);
+            auto img = const_view(in.rgba);
+            auto draw = [&](auto const& v) {
+                draw_image(policy, img, in.affine, v, ref, out_affine, out_crs);
+            };
+            std::visit(draw, in.crs);
         }};
 }
 

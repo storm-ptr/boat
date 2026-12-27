@@ -31,8 +31,8 @@ void map_view::paintEvent(QPaintEvent*)
     art.fillRect(rect(), Qt::white);
     if (!img_.isNull())
         draw_map(art);
-    draw_highlight(art);
-    draw_ruler(art);
+    if (hit_ || !ruler_.empty())
+        draw_overlays(art);
 }
 
 void map_view::draw_map(QPainter& art) const
@@ -62,11 +62,6 @@ void map_view::schedule_paint()
     img_timer_.start(350);
     if (!map_timer_.isActive())
         map_timer_.start(75);
-}
-
-QString map_view::coordinate_text(point const& p)
-{
-    return QString::asprintf("lon: %.6f, lat: %.6f", p.x(), p.y());
 }
 
 void map_view::track_cursor(std::optional<point> p)

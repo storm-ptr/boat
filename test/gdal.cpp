@@ -25,6 +25,17 @@ BOOST_AUTO_TEST_CASE(gdal_date_time)
     BOOST_CHECK(boat::gdal::fields::get_date_time(feat.get(), 0) == expected);
 }
 
+BOOST_AUTO_TEST_CASE(gdal_field_case)
+{
+    using namespace boat::gdal;
+    auto ds = open(R"({"type":"Feature","geometry":null,
+                      "properties":{"Name":"a","name":2}})");
+    auto lyr = GDALDatasetGetLayer(ds.get(), 0);
+    auto rs = select(lyr, fields::make(lyr, {"name", "Name"}), 1);
+    auto expected = boat::db::row{2, "a"};
+    BOOST_CHECK(rs.rows.at(0) == expected);
+}
+
 BOOST_AUTO_TEST_CASE(gdal_source)
 {
     auto cat = boat::gdal::catalog{};

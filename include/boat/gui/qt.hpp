@@ -35,10 +35,10 @@ void draw_image(
     execution_policy auto policy,
     rgba8_view auto in,
     geometry::matrix const& in_affine,
-    geometry::srs_spec auto&& in_crs,
+    geometry::projection_parameters auto&& in_crs,
     QPainter& out,
     geometry::matrix const& out_affine,
-    geometry::srs_spec auto&& out_crs)
+    geometry::projection_parameters auto&& out_crs)
 {
     auto img = QImage{};
     int x, y, w, h;

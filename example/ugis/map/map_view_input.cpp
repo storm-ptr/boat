@@ -1,16 +1,14 @@
 // Andrew Naplavkov
 
-#include <QStringView>
 #include <QtEvents>
 #include <boat/geometry/raster.hpp>
 #include "map_view.h"
 
 namespace geo = boat::geometry;
-using point = geo::geographic::point;
+using point = geographic::point;
 
 namespace {
 
-constexpr auto lon_max = 180.;
 constexpr auto lat_max = 85.;
 constexpr auto res_min = 0.1493;
 constexpr auto res_max = 19'567.88;
@@ -55,37 +53,23 @@ void map_view::pan_to(QPoint pos)
     auto delta = pos - std::exchange(*pan_, pos);
     auto const& [mid, res] = map_;
     auto tf = geo::transformation(geo::ortho(mid));
-    auto fwd = geo::transform(geo::forward(tf));
-    auto xy = fwd(mid);
-    if (!xy)
+    auto xy = geo::cartesian::point{};
+    if (!tf.forward(mid, xy))
         return;
-    auto mat = geo::affine(view().extent, mid, fwd, res);
+    auto mat = geo::affine(view().extent, mid, tf, res);
     auto cursor = geo::transform(geo::forward(mat))(point(pos.x(), pos.y()));
     auto pole_y = boat::numbers::earth::mean_radius *
                   std::cos(mid.y() * boat::numbers::degree);
     auto flip = cursor && std::copysign(1., mid.y()) * cursor->y() > pole_y;
     auto dx = (flip ? delta.x() : -delta.x()) * res;
     if (auto ll = geo::transform(geo::backward(tf))(
-            point{xy->x() + dx, xy->y() + delta.y() * res}))
+            point{xy.x() + dx, xy.y() + delta.y() * res}))
         center_on(*ll);
 }
 
 void map_view::center_on(point const& p)
 {
     set_view(bounded({p, map_.resolution}).value_or(map_));
-}
-
-std::optional<point> map_view::parse_coordinates(QString const& text)
-{
-    auto parts = QStringView{text}.split(u',');
-    if (parts.size() != 2)
-        return {};
-    bool lon_ok, lat_ok;
-    auto lon = parts[0].toDouble(&lon_ok), lat = parts[1].toDouble(&lat_ok);
-    if (lon_ok && lat_ok && std::abs(lon) <= lon_max &&
-        std::abs(lat) <= lat_max)
-        return point{lon, lat};
-    return {};
 }
 
 void map_view::mousePressEvent(QMouseEvent* event)
@@ -115,7 +99,7 @@ void map_view::set_view(boat::gui::view const& v)
 {
     query_tasks_.request_stop();
     auto const& [mid, res] = v;
-    auto valid = std::abs(mid.x()) <= lon_max && std::abs(mid.y()) <= lat_max &&
+    auto valid = std::abs(mid.x()) <= 180. && std::abs(mid.y()) <= lat_max &&
                  res >= res_min && res <= res_max;
     map_ = valid ? v : boat::gui::view{};
     schedule_paint();

@@ -1,7 +1,7 @@
 // Andrew Naplavkov
 
-#ifndef BOAT_GEOMETRY_GEOMETRIES_HPP
-#define BOAT_GEOMETRY_GEOMETRIES_HPP
+#ifndef BOAT_GEOMETRY_MODEL_HPP
+#define BOAT_GEOMETRY_MODEL_HPP
 
 #include <boat/detail/utility.hpp>
 #include <boost/geometry/geometries/adapted/std_variant.hpp>
@@ -33,6 +33,9 @@ template <class T>
 concept dynamic = std::same_as<tag<T>, boost::geometry::dynamic_geometry_tag>;
 
 template <class T>
+concept linear = std::derived_from<tag<T>, boost::geometry::linear_tag>;
+
+template <class T>
 concept linestring = std::same_as<tag<T>, boost::geometry::linestring_tag>;
 
 template <class T>
@@ -46,6 +49,9 @@ concept point = std::same_as<tag<T>, boost::geometry::point_tag>;
 
 template <class T>
 concept polygon = std::same_as<tag<T>, boost::geometry::polygon_tag>;
+
+template <class T>
+concept polygonal = std::derived_from<tag<T>, boost::geometry::polygonal_tag>;
 
 template <class T, class U>
 concept same_tag = std::same_as<tag<T>, tag<U>>;
@@ -121,4 +127,4 @@ struct boost::geometry::traits::tag<T> {
     using type = T::boat_geometry_tag;
 };
 
-#endif  // BOAT_GEOMETRY_GEOMETRIES_HPP
+#endif  // BOAT_GEOMETRY_MODEL_HPP

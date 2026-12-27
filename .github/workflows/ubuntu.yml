@@ -76,14 +76,14 @@ jobs:
         working-directory: example/ugis
         run: |
           qmake6 ugis.pro QMAKE_CC=gcc-15 QMAKE_CXX=g++-15
-          make --jobs="$(nproc)"
+          make
           test -x ugis
           timeout --kill-after=5s 10s xvfb-run --auto-servernum ./ugis && status=$? || status=$?
           [ "$status" -eq 124 ] || { echo "ugis exited unexpectedly with status $status" >&2; exit 1; }
 
       - name: Test
         working-directory: test
-        run: make --file=linux.makefile --jobs="$(nproc)" test CXX=g++-15
+        run: make --file=linux.makefile test CXX=g++-15
 
       - name: Test Qt GUI
         working-directory: test/gui/qt

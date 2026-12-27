@@ -4,9 +4,10 @@
 #define FEATURE_H
 
 #include <QString>
-#include <boat/geometry/geometries.hpp>
-#include <optional>
+#include <boat/db/rowset.hpp>
+#include <memory>
 #include <stop_token>
+#include "geometry.h"
 
 namespace boat::gui::caches {
 struct cache;
@@ -17,12 +18,14 @@ struct leaf;
 struct viewport;
 
 struct feature {
-    boat::geometry::geographic::variant geom;
+    geographic::variant geom;
     ptrdiff_t leaf_index;
-    QString attributes;
+    boat::db::rowset attributes;
+    QString label;
+    QString text;
 };
 
-std::optional<feature> identify_feature(
+std::shared_ptr<feature> identify_feature(
     std::vector<leaf> const&,
     QPoint cursor,
     viewport const&,

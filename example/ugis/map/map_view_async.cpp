@@ -1,32 +1,19 @@
 // Andrew Naplavkov
 
+#include <QDebug>
+#include <boat/db/io.hpp>
 #include <boat/geometry/raster.hpp>
 #include <boat/gui/fetch.hpp>
 #include <boat/gui/qt.hpp>
 #include "db.h"
+#include "feature.h"
 #include "map_view.h"
 #include "tree/tree.h"
 
 namespace geo = boat::geometry;
-using point = geo::geographic::point;
+using point = geographic::point;
 
 namespace {
-
-constexpr auto first_point = [](this auto&& self,
-                                auto const& v) -> std::optional<point> {
-    if constexpr (geo::point<decltype(v)>)
-        return v;
-    else if constexpr (geo::polygon<decltype(v)>)
-        return self(v.outer());
-    else if constexpr (geo::dynamic<decltype(v)>)
-        return std::visit(self, v);
-    else {
-        for (auto const& part : v)
-            if (auto ret = self(part))
-                return ret;
-        return {};
-    }
-};
 
 std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
 {
@@ -36,10 +23,8 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
     auto cat = make_catalog(l.address);
     if (lyr.raster) {
         auto rast = cat->get_raster(lyr);
-        auto crs = geo::make_srs_variant(rast.epsg, rast.proj4);
-        return geo::transform(
-            geo::forward(affine(rast)),
-            geo::backward(geo::transformation(crs)))(
+        auto tf = geo::make<geo::srs::transformation<>>(rast.epsg, rast.proj4);
+        return geo::transform(geo::forward(affine(rast)), geo::backward(tf))(
             point{rast.extent.x() * .5, rast.extent.y() * .5});
     }
     auto tbl = cat->get_table(lyr.schema_name, lyr.table_name);
@@ -48,14 +33,13 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
         std::ranges::find(tbl.columns, col, &boat::db::column::column_name);
     if (it == tbl.columns.end() || tok.stop_requested())
         return {};
-    auto crs = geo::make_srs_variant(it->epsg, it->proj4);
+    auto tf = geo::make<geo::srs::transformation<>>(it->epsg, it->proj4);
     auto rs =
         cat->select(tbl, boat::db::page{.select_list = {col}, .limit = 1}, tok);
     if (rs.empty() || !std::holds_alternative<boat::blob>(rs.value()))
         return {};
-    auto p = first_point(boat::db::get<geo::geographic::variant>(rs.value()));
-    return p ? geo::transform(geo::backward(geo::transformation(crs)))(*p)
-             : std::nullopt;
+    auto p = last_point(boat::db::get<geographic::variant>(rs.value()));
+    return p.and_then(geo::transform(geo::backward(tf)));
 }
 
 void draw_layers(
@@ -96,6 +80,12 @@ void map_view::identify(QPoint cursor, viewport vp)
     clear_identify();
     watch_task(query_tasks_.run([=, this, leaves = leaves_](auto tok) {
         auto hit = identify_feature(leaves, cursor, vp, cache_, tok);
+        if (hit && !tok.stop_requested()) {
+            auto& [geom, i, attrs, label, text] = *hit;
+            correct_geometry(geom);
+            label = (leaves[i].name() + "  " + geometry_text(geom)).trimmed();
+            text = QString::fromStdString(boat::concat(attrs)).trimmed();
+        }
         post(this, [this, tok, hit = std::move(hit)] mutable {
             if (tok.stop_requested())
                 return;
@@ -109,23 +99,29 @@ void map_view::locate(leaf l)
 {
     query_tasks_.request_stop();
     watch_task(query_tasks_.run([this, l = std::move(l)](auto tok) {
-        try {
-            post(this, [this, tok, mid = any_lonlat(l, tok)] {
-                if (!tok.stop_requested() && mid)
-                    center_on(*mid);
-            });
-        }
-        catch (std::exception const& e) {
-            qWarning() << "locate error:" << e.what();
-        }
+        post(this, [this, tok, mid = any_lonlat(l, tok)] {
+            if (!tok.stop_requested() && mid)
+                center_on(*mid);
+        });
     }));
 }
 
-void map_view::locate_selection()
+void map_view::locate(variant const& geom)
 {
-    if (hit_)
-        if (auto p = first_point(hit_->geom))
-            center_on(*p);
+    if (auto p = last_point(geom))
+        center_on(*p);
+}
+
+void map_view::log_cache_stats()
+{
+    auto summary = [](size_t n, size_t misses) {
+        auto rate = n ? QString::asprintf("%.1f%%", 100. * misses / n) : "n/a";
+        return QString{"%1/%2 (%3)"}.arg(misses).arg(n).arg(rate);
+    };
+    auto [n, m] = cache_->stats();
+    auto [prev_n, prev_m] = std::exchange(last_cache_report_, {n, m});
+    qInfo().noquote() << "cache misses/requests | total:" << summary(n, m)
+                      << "| since last:" << summary(n - prev_n, m - prev_m);
 }
 
 void map_view::redraw()
@@ -137,11 +133,12 @@ void map_view::redraw()
         if (tok.stop_requested())
             return;
         auto crs = geo::ortho(view.center);
-        auto mat = geo::affine(ext, view.center, crs, view.resolution);
+        auto tf = geo::transformation(crs);
+        auto mat = geo::affine(ext, view.center, tf, view.resolution);
         auto q = boat::gui::layer_query{
             .cache = cache_,
             .footprint = geo::geographic_interpolate(
-                ext, mat, crs, view.resolution * boat::tile::half_size),
+                ext, mat, tf, view.resolution * boat::tile::half_size),
             .stop = tok};
         auto img = QImage{ext.x(), ext.y(), QImage::Format_RGBA8888};
         img.fill(Qt::white);

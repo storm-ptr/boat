@@ -86,39 +86,39 @@ inline std::vector<db::layer> to_layers(OGRFeatureDefnH fd)
     return ret;
 }
 
-inline field make(OGRLayerH lyr, char const* name)
-{
-    if (auto fld = fid::make(lyr); fld && fld->name == name)
-        return *std::move(fld);
-    auto fd = OGR_L_GetLayerDefn(lyr);
-    if (auto i = OGR_FD_GetFieldIndex(fd, name); i >= 0)
-        return attribute::make(fd, i);
-    if (auto i = OGR_FD_GetGeomFieldIndex(fd, name); i >= 0)
-        return geometry::make(fd, i);
-    if (auto fld = geometry::make(fd, 0); fld.name == geometry::alias) {
-        fld.name = name;
-        return fld;
-    }
-    throw std::runtime_error(concat("no field ", name));
-}
-
 inline std::vector<field> make(
     OGRLayerH lyr,
     std::vector<std::string> const& cols = {})
 {
-    if (cols.empty()) {
-        auto ret = std::vector<field>{};
-        if (auto fld = fid::make(lyr))
-            ret.push_back(*std::move(fld));
-        auto fd = OGR_L_GetLayerDefn(lyr);
-        for (int i = 0, n = OGR_FD_GetFieldCount(fd); i < n; ++i)
-            ret.push_back(attribute::make(fd, i));
-        for (int i = 0, n = OGR_FD_GetGeomFieldCount(fd); i < n; ++i)
-            ret.push_back(geometry::make(fd, i));
-        return ret;
-    }
-    auto fn = [&](auto& col) { return make(lyr, col.data()); };
-    return {std::from_range, cols | std::views::transform(fn)};
+    auto fd = OGR_L_GetLayerDefn(lyr);
+    auto id = fid::make(lyr);
+    auto n = OGR_FD_GetFieldCount(fd);
+    auto find = [&](auto& col) -> field {
+        if (id && id->name == col)
+            return *id;
+        for (int i{}; i < n; ++i)
+            if (col == OGR_Fld_GetNameRef(OGR_FD_GetFieldDefn(fd, i)))
+                return attribute::make(fd, i);
+        if (auto i = OGR_FD_GetFieldIndex(fd, col.data()); i >= 0)
+            return attribute::make(fd, i);
+        if (auto i = OGR_FD_GetGeomFieldIndex(fd, col.data()); i >= 0)
+            return geometry::make(fd, i);
+        auto fld = geometry::make(fd, 0);
+        if (fld.name != geometry::alias)
+            throw std::runtime_error(concat("no field ", col));
+        fld.name = col;
+        return fld;
+    };
+    if (!cols.empty())
+        return {std::from_range, cols | std::views::transform(find)};
+    auto ret = std::vector<field>{};
+    if (id)
+        ret.push_back(*std::move(id));
+    for (int i{}; i < n; ++i)
+        ret.push_back(attribute::make(fd, i));
+    for (int i{}, m = OGR_FD_GetGeomFieldCount(fd); i < m; ++i)
+        ret.push_back(geometry::make(fd, i));
+    return ret;
 }
 
 }  // namespace boat::gdal::fields

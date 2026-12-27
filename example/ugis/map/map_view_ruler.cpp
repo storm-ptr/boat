@@ -1,51 +1,71 @@
 // Andrew Naplavkov
 
+#include <QMessageBox>
+#include <boat/geometry/raster.hpp>
 #include <boat/gui/qt.hpp>
+#include "feature.h"
 #include "map_view.h"
 
 namespace geo = boat::geometry;
 namespace bg = boost::geometry;
 
-constexpr auto ruler_text = boat::overloaded{
-    [](geo::linestring auto const& line) {
-        auto length = bg::length(
-            line, bg::strategies::length::geographic<bg::strategy::karney>{});
-        return length < 1e3 ? QString::asprintf("%.0f m", length)
-                            : QString::asprintf("%.2f km", length / 1e3);
-    },
-    [](geo::polygon auto const& polygon) {
-        auto area = std::abs(bg::area(polygon));
-        return area < 1e6 ? QString::asprintf("%.0f m\xc2\xb2", area)
-                          : QString::asprintf("%.2f km\xc2\xb2", area / 1e6);
-    },
-    [](auto const&) { return QString{}; }};
-
-void map_view::draw_ruler(QPainter& art) const
+static void draw_label(QPainter& art, QPoint vertex, QString const& text)
 {
-    if (!ruler_)
-        return;
-    auto xy = project(view(), *ruler_);
-    if (!xy)
-        return;
-    auto box = geo::cartesian_envelope(*xy);
-    auto end = boat::gui::to_qt(box.max_corner()).toPoint();
-    if (!rect().intersects(
-            QRect{boat::gui::to_qt(box.min_corner()).toPoint(), end}))
-        return;
-    art.setRenderHint(QPainter::Antialiasing);
-    art.setBrush(Qt::NoBrush);
-    for (auto pen : {QPen{Qt::white, 5}, QPen{Qt::black, 3}}) {
-        art.setPen(pen);
-        boat::gui::draw_geometry(art)(*xy);
-    }
-    auto text = std::visit(ruler_text, *ruler_);
     if (text.isEmpty())
         return;
+    constexpr auto gap = 6;
     auto label = art.fontMetrics().boundingRect(text).adjusted(-3, -1, 3, 1);
-    label.moveTopLeft(
-        {std::clamp(end.x() + 6, 0, std::max(0, width() - label.width())),
-         std::clamp(end.y() + 6, 0, std::max(0, height() - label.height()))});
+    label.moveTopLeft(vertex + QPoint{gap, gap});
+    if (label.right() > art.window().right())
+        label.moveLeft(std::max(0, vertex.x() - gap - label.width()));
+    if (label.bottom() > art.window().bottom())
+        label.moveTop(std::max(0, vertex.y() - gap - label.height()));
     art.fillRect(label, Qt::white);
     art.setPen(Qt::black);
     art.drawText(label, Qt::AlignCenter, text);
+}
+
+void map_view::draw_overlays(QPainter& art) const
+{
+    auto const& [mid, res] = map_;
+    auto tf = geo::transformation(geo::ortho(mid));
+    auto mat = geo::affine(view().extent, mid, tf, res);
+    auto ll2px = geo::transform(geo::forward(tf), geo::backward(mat));
+    auto project = geo::densify_and_clip(res, visible_domain(mid))(ll2px);
+    art.setRenderHint(QPainter::Antialiasing);
+    if (hit_)
+        if (auto px = project(hit_->geom))
+            draw_highlight(art, *px);
+    auto px = project(ruler_);
+    if (!px)
+        return;
+    art.setBrush(Qt::NoBrush);
+    for (auto pen : {QPen{Qt::white, 5}, QPen{Qt::black, 3}}) {
+        art.setPen(pen);
+        boat::gui::draw_geometry(art)(*px);
+    }
+    auto end = last_point(ruler_.back()).and_then(ll2px);
+    if (!end)
+        return;
+    auto pos = boat::gui::to_qt(*end).toPoint();
+    if (!rect().contains(pos))
+        return;
+    art.setBrush(Qt::black);
+    art.setPen(QPen{Qt::white, 2});
+    art.drawEllipse(pos, 4, 4);
+    draw_label(art, pos, ruler_label_);
+}
+
+void map_view::set_ruler(collection coll)
+{
+    auto msg = std::string{};
+    std::ranges::for_each(coll, correct_geometry);
+    if (!bg::is_valid(coll, msg)) {
+        qWarning("ruler: %s", msg.data());
+        QMessageBox::warning(this, {}, msg.data());
+        return;
+    }
+    ruler_label_ = coll.empty() ? QString{} : geometry_text(coll.back());
+    ruler_ = std::move(coll);
+    update();
 }

@@ -68,6 +68,11 @@ inline auto make_srs(int epsg, std::string const& wkt, std::string const& proj4)
     return ret;
 }
 
+inline std::string_view get_driver_name(GDALDatasetH ds)
+{
+    return GDALGetDriverShortName(GDALGetDatasetDriver(ds));
+}
+
 inline int get_epsg(OGRSpatialReferenceH crs)
 {
     if (!crs)

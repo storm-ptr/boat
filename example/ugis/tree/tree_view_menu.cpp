@@ -19,10 +19,10 @@ void tree_view::add_style_actions(
     leaf const& l)
 {
     using boat::gui::theme;
-    auto add_color = [&](char const* title, QColor current, auto field) {
-        menu.addAction(title, this, [=, this] {
+    auto add_color = [&](char const* name, QColor current, auto field) {
+        menu.addAction(name, this, [=, this] {
             auto color = QColorDialog::getColor(
-                current, this, title, QColorDialog::ShowAlphaChannel);
+                current, this, name, QColorDialog::ShowAlphaChannel);
             if (color.isValid())
                 model_.set_style(idx, field, color.rgba());
         });
@@ -81,9 +81,9 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
     auto b = model_.get<branch>(idx);
     auto is_vector = l && !l->theme.layer.raster;
     auto menu = QMenu{this};
-    auto add = [&](bool on, char const* title, auto fn) {
+    auto add = [&](bool on, char const* name, auto fn) {
         if (on)
-            menu.addAction(title, this, std::move(fn));
+            menu.addAction(name, this, std::move(fn));
     };
 
     add(l || b, "describe in log", [&] { model_.describe(idx); });
@@ -94,9 +94,9 @@ void tree_view::contextMenuEvent(QContextMenuEvent* event)
         add_style_actions(menu, idx, *l);
     menu.addSeparator();
 
-    add(is_vector && map_.ruler(), "add ruler geometry", [&] {
+    add(is_vector && !map_.ruler().empty(), "add ruler geometry", [&] {
         if (confirm(this, "add ruler geometry to " + l->name() + "?"))
-            model_.add_geometry(idx, *map_.ruler());
+            model_.add_geometry(idx, checked_join(map_.ruler()));
     });
     add(is_vector, "copy layer", [&] { model_.copy_layer(idx); });
     add(model_.can_paste_to(idx), "paste layer", [&] {

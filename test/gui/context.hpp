@@ -15,7 +15,7 @@ struct context {
     boat::geometry::raster::point extent;
     boat::geometry::geographic::grid footprint;
     boat::geometry::matrix affine;
-    boat::geometry::srs_variant crs;
+    boat::geometry::srs::proj4 crs;
 };
 
 inline std::generator<context> contexts()
@@ -26,16 +26,17 @@ inline std::generator<context> contexts()
         for (auto res : {100., 10'000.})
             for (auto deg : {0., 23.5})
                 for (auto crs : {lonlat, ortho(p)}) {
-                    auto fwd = transform(forward(transformation(crs)));
+                    auto tf = transformation(crs);
+                    auto ll2xy = transform(forward(tf));
                     auto rad = deg * boat::numbers::degree;
-                    auto a = *fwd(p);
-                    auto b = *fwd(add_meters(
+                    auto a = *ll2xy(p);
+                    auto b = *ll2xy(add_meters(
                         p, res * std::cos(rad), res * std::sin(rad)));
                     auto pixel =
                         cartesian::segment{{a.x(), a.y()}, {b.x(), b.y()}};
                     auto mat = affine(ext, pixel);
                     auto footprint = geographic_interpolate(
-                        ext, mat, crs, res * boat::tile::half_size);
+                        ext, mat, tf, res * boat::tile::half_size);
                     co_yield {ext, footprint, mat, crs};
                 }
 }

@@ -3,6 +3,9 @@ CPPFLAGS += -DBOAT_TEST_PASSWORD=$(TEST_PASSWORD) -DBOAT_TEST_MYSQL_HOST=$(TEST_
 CXXFLAGS += -std=gnu++23 -O2 -w -I../include $(shell pkg-config --cflags $(PACKAGES))
 LDLIBS += $(shell pkg-config --libs $(PACKAGES))
 
+JOBS := $(shell lscpu -p=socket,core | sort -u | awk '/^[0-9]/ {n++} END {print n < 2 ? 1 : int(n/2)}')
+MAKEFLAGS += -j$(JOBS)
+
 EXECUTABLE = run
 PACKAGES = gdal libcurl libjpeg libpng libpq mysqlclient odbc spatialite sqlite3 tbb
 SOURCES := $(wildcard *.cpp)

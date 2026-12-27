@@ -121,7 +121,7 @@ set QT_PLUGIN_PATH=C:\Qt\6.10.3\msvc2022_64\plugins
 git clone --depth=1 https://github.com/storm-ptr/boat.git
 cd boat/example/ugis
 qmake6 ugis.pro QMAKE_CC=gcc-15 QMAKE_CXX=g++-15
-make --jobs="$(nproc)"
+make
 ```
 
 </details>

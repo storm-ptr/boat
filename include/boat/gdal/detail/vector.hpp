@@ -5,6 +5,7 @@
 
 #include <boat/db/rowset.hpp>
 #include <boat/gdal/detail/fields/fields.hpp>
+#include <functional>
 #include <stop_token>
 
 namespace boat::gdal {
@@ -21,9 +22,8 @@ inline std::vector<db::layer> vectors(GDALDatasetH ds)
 inline db::table get_table(OGRLayerH lyr)
 {
     auto ret = db::table{
-        .dbms = to_lower(GDALGetDriverShortName(
-            GDALGetDatasetDriver(OGR_L_GetDataset(lyr)))),
-        .table_name = OGR_FD_GetName(OGR_L_GetLayerDefn(lyr))};
+        .dbms = to_lower(get_driver_name(OGR_L_GetDataset(lyr))),
+        .table_name = OGR_L_GetName(lyr)};
     auto to_index_key = fields::to_index_key(lyr);
     for (auto& fld : fields::make(lyr)) {
         ret.columns.push_back(std::visit(fields::to_column, fld));
@@ -36,9 +36,7 @@ inline db::table get_table(OGRLayerH lyr)
 inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
 {
     OGRLayerH ret = 0;
-    for (auto& col : tbl.columns) {
-        if (!has_coord_sys(col))
-            continue;
+    for (auto& col : tbl.columns | std::views::filter(db::has_coord_sys)) {
         auto crs = make_srs(col.epsg, col.wkt, col.proj4);
         auto fld = unique_ptr<OGRGeomFieldDefnHS, OGR_GFld_Destroy>{
             OGR_GFld_Create(col.column_name.data(), wkbUnknown)};
@@ -53,14 +51,15 @@ inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
         else {
             auto name = concat("GEOMETRY_NAME=", col.column_name);
             char const* opts[] = {name.data(), "SPATIAL_INDEX=YES", nullptr};
+            char const* json[] = {"AUTODETECT_JSON_STRINGS=NO", nullptr};
+            auto geojson = get_driver_name(ds) == "GeoJSON";
             ret = GDALDatasetCreateLayerFromGeomFieldDefn(
-                ds, tbl.table_name.data(), fld.get(), opts);
+                ds, tbl.table_name.data(), fld.get(), geojson ? json : opts);
         }
     }
     boat::check(!!ret, "no geometry");
-    for (auto& col : tbl.columns) {
-        if (has_coord_sys(col))
-            continue;
+    for (auto& col :
+         tbl.columns | std::views::filter(std::not_fn(db::has_coord_sys))) {
         auto fld = unique_ptr<void, OGR_Fld_Destroy>{
             OGR_Fld_Create(col.column_name.data(), fields::to_type(col.kind))};
         check(OGR_L_CreateField(ret, fld.get(), 1));
@@ -70,11 +69,9 @@ inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
 
 inline void delete_table(GDALDatasetH ds, std::string_view tbl)
 {
-    for (int i{}, n = GDALDatasetGetLayerCount(ds); i < n; ++i) {
-        auto lyr = GDALDatasetGetLayer(ds, i);
-        if (tbl == OGR_FD_GetName(OGR_L_GetLayerDefn(lyr)))
+    for (int i{}, n = GDALDatasetGetLayerCount(ds); i < n; ++i)
+        if (tbl == OGR_L_GetName(GDALDatasetGetLayer(ds, i)))
             return check(OGR_DS_DeleteLayer(ds, i));
-    }
 }
 
 db::rowset select(
@@ -101,10 +98,8 @@ inline void insert(OGRLayerH lyr, db::rowset const& rs, std::stop_token tok)
 {
     auto flds = fields::make(lyr, rs.columns);
     auto fd = OGR_L_GetLayerDefn(lyr);
-    auto drv =
-        GDALGetDriverShortName(GDALGetDatasetDriver(OGR_L_GetDataset(lyr)));
-    auto tz =
-        std::string_view{drv} == "MySQL" ? OGR_TZFLAG_UNKNOWN : OGR_TZFLAG_UTC;
+    auto drv = get_driver_name(OGR_L_GetDataset(lyr));
+    auto tz = drv == "MySQL" ? OGR_TZFLAG_UNKNOWN : OGR_TZFLAG_UTC;
     for (auto const& row : rs) {
         if (tok.stop_requested())
             break;

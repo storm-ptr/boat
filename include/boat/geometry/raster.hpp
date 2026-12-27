@@ -26,18 +26,13 @@ inline matrix affine(raster::point ext, cartesian::segment const& mid_pixel)
 matrix affine(
     raster::point ext,
     geographic::point const& mid,
-    auto const& crs,
+    projection_like auto const& crs,
     double resolution)
 {
-    if constexpr (projection_or_transformation<decltype(crs)>)
-        return affine(ext, mid, transform(forward(crs)), resolution);
-    else if constexpr (srs_spec<decltype(crs)>)
-        return affine(ext, mid, transformation(crs), resolution);
-    else {
-        auto a = cartesian{}(*crs(mid));
-        auto b = cartesian{}(*crs(add_meters(mid, resolution, 0.)));
-        return affine(ext, {a, b});
-    }
+    auto ll = geographic::segment{mid, add_meters(mid, resolution, 0.)};
+    auto xy = cartesian::segment{};
+    check(transform(ll, xy, forward(crs)), "affine");
+    return affine(ext, xy);
 }
 
 namespace detail {
@@ -82,14 +77,14 @@ std::vector<G> clip(G& g, geographic::polygon const& mask, double step)
 inline auto densify_and_clip(double resolution, geographic::polygon const& mask)
 {
     auto step = 2 * std::sqrt(numbers::earth::mean_radius * resolution);
-    return [=](auto ll_to_px) {
+    return [=](auto ll2px) {
         return [=]<ogc T>(T const& geom)
             requires std::same_as<d2_t<T>, geographic>
         {
             auto ret = std::make_optional<geographic::geometry_collection>();
             auto add = [&](auto const& part) {
-                if (auto xy = ll_to_px(part)) {
-                    ret->emplace_back(std::move(*xy));
+                if (auto px = ll2px(part)) {
+                    ret->emplace_back(std::move(*px));
                     return true;
                 }
                 return false;

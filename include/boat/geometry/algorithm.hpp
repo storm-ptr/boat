@@ -10,7 +10,7 @@
 namespace boat::geometry {
 
 template <box T>
-multi_point auto
+d2_t<T>::multi_point
 box_interpolate(T const& mbr, size_t edge_points, size_t area_points)
 {
     auto ret = typename d2_t<T>::multi_point{};

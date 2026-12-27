@@ -35,11 +35,11 @@ inline std::generator<variant> vectors(layer_query const& q)
             rq.select_list.push_back(c.column_name);
     rq.select_list.push_back(col);
     auto& fld = db::find(tbl.columns, col);
-    auto crs = geo::make_srs_variant(fld.epsg, fld.proj4);
-    auto inv = geo::transform(geo::backward(geo::transformation(crs)));
+    auto tf = geo::make<geo::srs::transformation<>>(fld.epsg, fld.proj4);
+    auto xy2ll = geo::transform(geo::backward(tf));
     auto seen = feature_rows{};
     auto done = bgi::rtree<geo::cartesian::box, bgi::rstar<4>>{};
-    for (auto& box : geo::make_boxes(q.footprint, crs)) {
+    for (auto& box : geo::make_boxes(q.footprint, tf)) {
         if (q.stop.stop_requested())
             co_return;
         if (done.qbegin(bgi::contains(box)) != done.qend())
@@ -51,7 +51,7 @@ inline std::generator<variant> vectors(layer_query const& q)
             auto rs = q.catalog().select(tbl, rq, q.stop);
             if (q.stop.stop_requested())
                 return vector{};
-            return to_vector(std::move(rs), rq, inv);
+            return to_vector(std::move(rs), rq, xy2ll);
         };
         auto vec = get_or_invoke(q.cache.get(), key, q.stop, read);
         remove_seen(vec, seen);
@@ -72,9 +72,11 @@ inline std::generator<variant> rasters(layer_query const& q)
     auto r = get_raster(q.cache.get(), q.cache_key, q.layer, q.catalog);
     auto meters = std::next(grid.begin(), grid.size() > 1)->first;
     auto mat = affine(r);
-    auto crs = geo::make_srs_variant(r.epsg, r.proj4);
+    auto crs = geo::make<decltype(raster::crs)>(r.epsg, r.proj4);
+    auto tf =
+        std::visit([](auto const& v) { return geo::transformation(v); }, crs);
     auto uncached = std::vector<tile>{};
-    for (auto& t : tiles(grid.begin()->second, meters, r.extent, mat, crs)) {
+    for (auto& t : tiles(grid.begin()->second, meters, r.extent, mat, tf)) {
         auto any =
             q.cache ? q.cache->get(std::pair{q.cache_key, t}) : std::any{};
         if (!any.has_value()) {

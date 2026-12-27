@@ -5,6 +5,7 @@
 #include <QPlainTextEdit>
 #include <QStyle>
 #include <boat/gui/qt.hpp>
+#include "feature.h"
 #include "map_view.h"
 #include "tree/tree.h"
 
@@ -65,13 +66,12 @@ void map_view::set_leaves(std::vector<leaf> leaves)
     schedule_paint();
 }
 
-void map_view::set_feature(std::optional<feature> hit)
+void map_view::set_feature(std::shared_ptr<feature> hit)
 {
     hit_ = std::move(hit);
-    panel_->setWindowTitle(
-        hit_ ? leaves_[hit_->leaf_index].name() : "identify feature");
+    panel_->setWindowTitle(hit_ ? hit_->label : "identify feature");
     auto& fields = panel_->fields;
-    fields.setPlainText(hit_ ? hit_->attributes : "no selection");
+    fields.setPlainText(hit_ ? hit_->text : "no selection");
     if (hit_ || panel_->isHidden()) {
         auto end = fields.textCursor();
         end.movePosition(QTextCursor::End);
@@ -82,15 +82,10 @@ void map_view::set_feature(std::optional<feature> hit)
     update();
 }
 
-void map_view::draw_highlight(QPainter& art) const
+void map_view::draw_highlight(QPainter& art, collection const& px) const
 {
-    if (!hit_)
-        return;
-    if (auto geom = project(view(), hit_->geom)) {
-        art.setRenderHint(QPainter::Antialiasing);
-        auto& l = leaves_[hit_->leaf_index];
-        art.setBrush(magenta(l.brush()));
-        art.setPen(magenta(l.pen()));
-        boat::gui::draw_geometry(art)(*geom);
-    }
+    auto& l = leaves_[hit_->leaf_index];
+    art.setBrush(magenta(l.brush()));
+    art.setPen(magenta(l.pen()));
+    boat::gui::draw_geometry(art)(px);
 }

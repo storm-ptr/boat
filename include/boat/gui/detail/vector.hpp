@@ -64,7 +64,7 @@ inline std::vector<ptrdiff_t> sample(
     return ret;
 }
 
-vector to_vector(db::rowset rs, db::bbox const& rq, auto const& inv)
+vector to_vector(db::rowset rs, db::bbox const& rq, auto const& xy2ll)
 {
     auto ret = vector{.partial = std::ssize(rs.rows) >= rq.limit};
     ret.attributes.columns = std::move(rs.columns);
@@ -75,7 +75,7 @@ vector to_vector(db::rowset rs, db::bbox const& rq, auto const& inv)
     for (auto& row : rs.rows)
         geoms.push_back(db::get<geometry::geographic::variant>(row.back()));
     for (auto i : sample(geoms, rq.bounds, ret.partial ? rq.limit : 0))
-        if (auto g = inv(std::move(geoms[i]))) {
+        if (auto g = xy2ll(std::move(geoms[i]))) {
             ret.geoms.push_back(std::move(*g));
             ret.attributes.rows.push_back(std::move(rs.rows[i]));
         }

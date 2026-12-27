@@ -12,18 +12,18 @@ namespace boat::geometry {
 geographic::grid geographic_interpolate(
     raster::point ext,
     matrix const& mat,
-    srs_spec auto const& crs,
+    projection_like auto const& crs,
     double meters)
 {
-    auto px_to_ll = transform(forward(mat), backward(transformation(crs)));
+    auto px2ll = transform(forward(mat), backward(crs));
     auto x = ext.x() * .5, y = ext.y() * .5;
-    auto px = px_to_ll(geographic::segment{{x, y}, {x + 1., y + 1.}});
+    auto px = px2ll(geographic::segment{{x, y}, {x + 1., y + 1.}});
     if (!px)
         return {};
     auto area = 1LL * ext.x() * ext.y();
     auto n = size_t(area * .5 * std::pow(length(*px) / meters, 2)) + 1;
     auto mbr = geographic::box{{}, geographic{}(ext)};
-    auto points = px_to_ll(
+    auto points = px2ll(
         transform_policy::skip,
         box_interpolate(mbr, size_t(2 * std::sqrt(n)) + 1, n));
     if (!points)
@@ -64,16 +64,17 @@ inline std::vector<geographic::box> split_at_antimeridian(
 /// Splits at the antimeridian and skips boxes touching the poles.
 std::vector<cartesian::box> make_boxes(
     geographic::grid const& footprint,
-    srs_spec auto const& crs)
+    projection_like auto const& crs)
 {
     auto ret = std::vector<cartesian::box>{};
-    auto fwd = transform(forward(transformation(crs)));
+    auto ll2xy = transform(forward(crs));
     auto add = [&](geographic::box const& ll) {
         auto a = ll.min_corner(), b = ll.max_corner();
         if (a.y() <= -90. || b.y() >= 90.)
             return;
         for (auto& v : detail::split_at_antimeridian(ll))
-            if (auto xy = fwd(transform_policy::skip, box_interpolate(v, 2, 0)))
+            if (auto xy =
+                    ll2xy(transform_policy::skip, box_interpolate(v, 2, 0)))
                 ret.push_back(cartesian_envelope(*xy));
     };
     for (auto& lvl : footprint | std::views::reverse) {

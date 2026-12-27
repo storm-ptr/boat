@@ -3,7 +3,7 @@
 #ifndef BOAT_DB_META_HPP
 #define BOAT_DB_META_HPP
 
-#include <boat/geometry/geometries.hpp>
+#include <boat/geometry/model.hpp>
 #include <cstdint>
 #include <string>
 #include <vector>

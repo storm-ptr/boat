@@ -1,16 +1,22 @@
 # boat
 
-- Keep changes minimal and follow the surrounding code style.
-- Preserve the public API unless explicitly asked to change it.
-- Use C++23 and header-only Boost libraries.
-- Keep headers self-contained and independent of include order.
-- Format only changed C++ code with the repository's `.clang-format`.
-- Keep functions within 40 lines. Menu construction can be longer.
-- Where practical, keep files below the next whole KiB.
-- Within each boat module, keep filenames unique across directories.
-- Use `detail` in either the path or the namespace, never both.
-- Cover bug fixes with regression tests where practical.
-- After header changes, rebuild affected tests with `make -B` or `nmake /A`.
-- Run relevant tests and remove temporary build artifacts.
-
-See [README.md](README.md#build-from-source) for build instructions.
+- Minimize changes and dependencies. Reuse code.
+- Match local style and alphabetical order in groups.
+- Ask before adding files or exceeding the next whole KiB.
+- Report net lines and bytes vs. the index.
+- Discuss and benchmark optimizations first.
+- Preserve public APIs unless asked otherwise.
+- Use C++23 and header-only Boost.
+- Use `auto` locally. Specify known API return types.
+- Keep headers self-contained.
+- In headers, avoid namespace-scope aliases for brevity alone.
+- Separate multiline declarations with blank lines.
+- In `.cpp` use `static` for one local function, an anonymous namespace for several.
+- Use `.clang-format` only on C++ edits.
+- Limit functions to 40 lines except menu setup.
+- Keep filenames unique per module.
+- Use `detail` in path or namespace, never both.
+- Add regression tests if feasible.
+- [Build](README.md#build-from-source) and run relevant tests on at most half the cores.
+- Rebuild tests affected by header edits (`make -B` or `nmake /A`).
+- Remove temporary artifacts.

@@ -5,8 +5,11 @@
 
 #include <QThreadPool>
 #include <QtConcurrent/QtConcurrentRun>
+#include <QtLogging>
 #include <algorithm>
 #include <concepts>
+#include <exception>
+#include <functional>
 #include <stop_token>
 #include <utility>
 #include <vector>
@@ -35,8 +38,20 @@ public:
     QFuture<void> run(F&& fn)
     {
         std::erase_if(futures_, [](auto& fut) { return fut.isFinished(); });
-        return futures_.emplace_back(QtConcurrent::run(
-            &pool_, std::forward<F>(fn), source_.get_token()));
+        auto invoke = [](auto&& task, auto&& tok) {
+            try {
+                std::invoke(task, tok);
+            }
+            catch (std::exception const& e) {
+                qWarning("%s", e.what());
+            }
+            catch (...) {
+                qWarning("unknown task exception");
+            }
+        };
+        return futures_.emplace_back(
+            QtConcurrent::run(
+                &pool_, invoke, std::forward<F>(fn), source_.get_token()));
     }
 
     bool busy() const

@@ -5,7 +5,7 @@
 
 #include <array>
 #include <boat/blob.hpp>
-#include <boat/geometry/geometries.hpp>
+#include <boat/geometry/model.hpp>
 #include <cstdint>
 
 namespace boat {

@@ -99,6 +99,7 @@ void sql_view::run()
             text = format(std::move(rows));
         }
         catch (std::exception const& e) {
+            qWarning("sql error: %s", e.what());
             text = "error: " + QString::fromUtf8(e.what());
         }
         post(this, [this, tok, text = std::move(text)] {

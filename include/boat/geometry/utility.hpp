@@ -4,11 +4,45 @@
 #define BOAT_GEOMETRY_UTILITY_HPP
 
 #include <boat/detail/numbers.hpp>
-#include <boat/geometry/geometries.hpp>
+#include <boat/geometry/model.hpp>
 #include <tuple>
 #include <utility>
 
 namespace boat::geometry {
+
+/// Joins homogeneous parts without checking topological validity.
+template <tagged T>
+    requires std::same_as<T, typename d2_t<T>::geometry_collection>
+d2_t<T>::variant join(T const& geoms)
+{
+    if (geoms.size() == 1)
+        return geoms.front();
+    auto geom = typename d2_t<T>::variant{};
+    auto collect = [&]<multi U>(U out) {
+        using part = typename U::value_type;
+        auto is_part = [](auto& v) { return std::holds_alternative<part>(v); };
+        if (!std::ranges::all_of(geoms, is_part))
+            return false;
+        out.reserve(geoms.size());
+        for (auto& v : geoms)
+            out.push_back(std::get<part>(v));
+        geom = std::move(out);
+        return true;
+    };
+    if (!geoms.empty() && (collect(typename d2_t<T>::multi_point{}) ||
+                           collect(typename d2_t<T>::multi_linestring{}) ||
+                           collect(typename d2_t<T>::multi_polygon{})))
+        return geom;
+    return geoms;
+}
+
+/// Degrees per meter of latitude, or longitude at a given latitude.
+constexpr auto meter = overloaded{
+    [] { return numbers::radian / numbers::earth::mean_radius; },
+    [](this auto&& self, double lat) {
+        auto den = std::cos(lat * numbers::degree);
+        return den ? self() / den : 0.;
+    }};
 
 /// Applies strategies to a point left to right.
 auto pipeline(auto const& head, auto const&... tail)
@@ -22,14 +56,6 @@ auto pipeline(auto const& head, auto const&... tail)
     return strategy{std::move(fn)};
 }
 
-/// Degrees per meter of latitude, or longitude at a given latitude.
-constexpr auto meter = overloaded{
-    [] { return numbers::radian / numbers::earth::mean_radius; },
-    [](this auto&& self, double lat) {
-        auto den = std::cos(lat * numbers::degree);
-        return den ? self() / den : 0.;
-    }};
-
 auto visitor(auto... fn)
 {
     return overloaded{
@@ -40,6 +66,14 @@ auto visitor(auto... fn)
         [](this auto&& self, dynamic auto&& v) -> void {
             std::visit(self, v);
         }};
+}
+
+template <ogc T>
+d2_t<T>::geometry_collection split(T const& geom)
+{
+    auto ret = typename d2_t<T>::geometry_collection{};
+    visitor([&](single auto const& v) { ret.emplace_back(v); })(geom);
+    return ret;
 }
 
 /// Wraps at the poles and antimeridian.

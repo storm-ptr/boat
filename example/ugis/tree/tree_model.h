@@ -4,13 +4,14 @@
 #define TREE_MODEL_H
 
 #include <QAbstractItemModel>
+#include "geometry.h"
 #include "task_group.h"
 #include "tree.h"
 
 class tree_model : public QAbstractItemModel {
 public:
     explicit tree_model(QObject* parent);
-    void add_geometry(QModelIndex const&, boat::geometry::geographic::variant);
+    void add_geometry(QModelIndex const&, geographic::variant);
     bool busy() { return tasks_.busy(); }
     bool can_paste_to(QModelIndex const&) const;
     bool can_refresh(QModelIndex const&) const;

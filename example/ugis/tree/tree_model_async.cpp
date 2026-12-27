@@ -12,9 +12,7 @@
 
 namespace geo = boat::geometry;
 
-namespace {
-
-tree_ptrs fetch_children(boat::db::source const& src)
+static tree_ptrs fetch_children(boat::db::source const& src)
 {
     auto cat = make_catalog(src.address);
     auto ret = tree_ptrs{};
@@ -28,38 +26,22 @@ tree_ptrs fetch_children(boat::db::source const& src)
     return ret;
 }
 
-void run(task_group& tasks, auto fn)
-{
-    tasks.run([fn = std::move(fn)](auto tok) {
-        try {
-            fn(tok);
-        }
-        catch (std::exception const& e) {
-            qWarning() << e.what();
-        }
-    });
-}
-
-}  // namespace
-
-void tree_model::add_geometry(
-    QModelIndex const& idx,
-    boat::geometry::geographic::variant geom)
+void tree_model::add_geometry(QModelIndex const& idx, geographic::variant geom)
 {
     auto l = item<leaf>(idx);
     if (!l || l->theme.layer.raster)
         return;
     auto per = QPersistentModelIndex{idx};
-    run(tasks_, [this, per, l = *l, geom = std::move(geom)](auto tok) {
+    tasks_.run([this, per, l = *l, geom = std::move(geom)](auto tok) {
         if (tok.stop_requested())
             return;
         auto& layer = l.theme.layer;
         auto cat = make_catalog(l.address, true);
         auto tbl = cat->get_table(layer.schema_name, layer.table_name);
         auto& col = boat::db::find(tbl.columns, layer.column_name);
-        auto crs = geo::make_srs_variant(col.epsg, col.proj4);
-        auto fwd = geo::transform(geo::forward(geo::transformation(crs)));
-        auto out = fwd(geom);
+        auto tf = geo::make<geo::srs::transformation<>>(col.epsg, col.proj4);
+        auto ll2xy = geo::transform(geo::forward(tf));
+        auto out = ll2xy(geom);
         boat::check(!!out, "cannot transform ruler geometry");
         if (tok.stop_requested())
             return;
@@ -85,7 +67,7 @@ void tree_model::copy_layer_as(
     clipboard_.reset();
     auto adr = path.toStdString();
     auto drv = driver.toStdString();
-    run(tasks_, [=, this, l = *l](auto tok) {
+    tasks_.run([=, this, l = *l](auto tok) {
         if (auto& lyr = l.theme.layer; lyr.raster)
             copy_raster(l, adr.data(), drv.data(), tok);
         else
@@ -111,7 +93,7 @@ void tree_model::describe(QModelIndex const& idx)
     auto l = item<leaf>(idx);
     if (!l)
         return;
-    run(tasks_, [l = *l](auto tok) {
+    tasks_.run([l = *l](auto tok) {
         if (tok.stop_requested())
             return;
         auto cat = make_catalog(l.address);
@@ -132,7 +114,7 @@ void tree_model::drop(QModelIndex const& idx)
     auto adr = l->address;
     auto scm = l->theme.layer.schema_name;
     auto tbl = l->theme.layer.table_name;
-    run(tasks_, [=, this](auto tok) {
+    tasks_.run([=, this](auto tok) {
         if (tok.stop_requested())
             return;
         make_catalog(adr, true)->drop(scm, tbl);
@@ -173,7 +155,7 @@ void tree_model::paste_layer(QModelIndex const& idx, QString const& name)
         return;
     auto per = QPersistentModelIndex{idx};
     auto b = item<branch>(idx);
-    run(tasks_,
+    tasks_.run(
         [=,
          this,
          l = *clipboard_,

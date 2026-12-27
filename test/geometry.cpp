@@ -60,6 +60,7 @@ BOOST_AUTO_TEST_CASE(geometry_transform_wkb)
         using geom2 = std::
             variant_alternative_t<variant_index_v<geom1>, cartesian::variant>;
         auto const& wkt = pair.second;
+        BOOST_CHECK_EQUAL(to_wkt(join(split(from_wkt<geom1>(wkt)))), wkt);
         check<geom1, geom2>(wkt);
         check<geographic::variant, cartesian::variant>(wkt);
     });

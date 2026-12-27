@@ -11,24 +11,24 @@ std::optional<geometry::raster::box> draw_image(
     execution_policy auto policy,
     rgba8_view auto in,
     geometry::matrix const& in_affine,
-    geometry::srs_spec auto const& in_crs,
+    geometry::projection_parameters auto const& in_crs,
     geometry::matrix const& out_affine,
-    geometry::srs_spec auto const& out_crs,
+    geometry::projection_parameters auto const& out_crs,
     geometry::raster::box const& out_rect,
     auto make_writer)
 {
     namespace geo = boat::geometry;
-    auto tf = geo::transformation(in_crs, out_crs);
-    auto in_to_out = geo::transform(
+    auto tf = geo::srs::transformation<>{in_crs, out_crs};
+    auto in2out = geo::transform(
         geo::forward(in_affine), geo::forward(tf), geo::backward(out_affine));
-    auto out_to_in = geo::pipeline(
+    auto out2in = geo::pipeline(
         geo::forward(out_affine), geo::backward(tf), geo::backward(in_affine));
     auto iw = int(in.width()), ih = int(in.height());
     auto in_box = geo::geographic::box{{0., 0.}, {double(iw), double(ih)}};
     auto num_points = std::max<>({iw, ih, 4}) / 4;
     auto points = geo::box_interpolate(
         in_box, size_t(2 * std::sqrt(num_points)), num_points);
-    auto out_box = in_to_out(geo::transform_policy::skip, points)
+    auto out_box = in2out(geo::transform_policy::skip, points)
                        .transform(geo::cartesian_envelope);
     auto clipped = geo::cartesian::box{};
     if (!out_box || !boost::geometry::intersection(*out_box, out_rect, clipped))
@@ -46,7 +46,7 @@ std::optional<geometry::raster::box> draw_image(
         for (int x{}; x < w; ++x) {
             auto rgba = boost::gil::rgba8_pixel_t{0};
             if (auto p = geo::geographic::point{};
-                out_to_in.apply(geo::geographic::point(x + x0, y + y0), p) &&
+                out2in.apply(geo::geographic::point(x + x0, y + y0), p) &&
                 p.x() >= 0 && p.y() >= 0 && p.x() < iw && p.y() < ih)
                 rgba = in(std::ptrdiff_t(p.x()), std::ptrdiff_t(p.y()));
             write(size_t(y) * w + x, rgba);
