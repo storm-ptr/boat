@@ -47,13 +47,9 @@ void map_view::draw_map(QPainter& art) const
         geo::affine({img_.width(), img_.height()}, img_mid, img_crs, img_res);
     auto map_crs = geo::ortho(mid);
     auto map_mat = geo::affine({width(), height()}, mid, map_crs, res);
-    auto bits = img_.constBits();
-    auto pixels = boost::gil::rgba8c_planar_step_ptr_t{
-        {bits, bits + 1, bits + 2, bits + 3}, 4};
-    auto gil = interleaved_view(
-        img_.width(), img_.height(), pixels, img_.bytesPerLine());
+    auto img = boat::gui::const_view(img_);
     boat::gui::draw_image(
-        std::execution::par, gil, img_mat, img_crs, art, map_mat, map_crs);
+        std::execution::par, img, img_mat, img_crs, art, map_mat, map_crs);
 }
 
 void map_view::schedule_paint()

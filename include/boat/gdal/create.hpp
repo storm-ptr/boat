@@ -11,9 +11,8 @@ inline dataset_ptr create(char const* file, char const* driver)
 {
     init();
     char const* opts[] = {"SPATIALITE=YES", nullptr};
-    auto drv = GDALGetDriverByName(driver);
-    boat::check(!!drv, error_or(concat("GDALGetDriverByName ", driver)));
-    auto ret = dataset_ptr{GDALCreate(drv, file, 0, 0, 0, GDT_Unknown, opts)};
+    auto ret = dataset_ptr{
+        GDALCreate(get_driver(driver), file, 0, 0, 0, GDT_Unknown, opts)};
     boat::check(!!ret, error_or(concat("GDALCreate ", file)));
     return ret;
 }
@@ -23,42 +22,32 @@ inline dataset_ptr
 create(char const* file, char const* driver, db::raster const& rast)
 {
     init();
-    auto drv = GDALGetDriverByName(driver);
-    boat::check(!!drv, error_or(concat("GDALGetDriverByName ", driver)));
-    auto ret = dataset_ptr{GDALCreate(
-        drv,
-        file,
-        rast.extent.x(),
-        rast.extent.y(),
-        static_cast<int>(rast.bands.size()),
-        GDALGetDataTypeByName(rast.bands.at(0).type_name.data()),
-        0)};
-    boat::check(!!ret, error_or(concat("GDALCreate ", file)));
-    auto const& [xx, xy, x0] = rast.affine.a[0];
-    auto const& [yx, yy, y0] = rast.affine.a[1];
-    auto a = std::array{x0, xx, xy, y0, yx, yy};
-    check(GDALSetGeoTransform(ret.get(), a.data()));
-    auto crs = make_srs(rast.crs);
-    check(GDALSetSpatialRef(ret.get(), crs.get()));
-    for (auto [i, band] : std::views::enumerate(rast.bands)) {
-        auto b = GDALGetRasterBand(ret.get(), int(i + 1));
-        auto ci = GDALGetColorInterpretationByName(band.color_name.data());
-        boat::check(ci != GCI_Undefined, band.color_name);
-        check(GDALSetRasterColorInterpretation(b, ci));
-    }
-    return ret;
+    auto type = GDALGetDataTypeByName(rast.bands.at(0).type_name.data());
+    auto colors = to_colors(rast.bands);
+    for (auto [band, color] : std::views::zip(rast.bands, colors))
+        boat::check(color != GCI_Undefined, band.color_name);
+    return create_raster(
+        file, driver, rast.extent, type, colors, rast.affine, rast.crs);
 }
 
-inline dataset_ptr create_copy(
+template <gil::basic_view T>
+dataset_ptr create_copy(
     char const* file,
     char const* driver,
-    db::raster const& rast,
-    gil::any_image_view img)
+    T img,
+    geometry::matrix const& mat,
+    geometry::spatial_reference const& crs)
 {
-    auto ds = create("", "MEM", rast);
-    write(ds.get(), rast, {{0, 0}, rast.extent}, img);
-    auto drv = GDALGetDriverByName(driver);
-    boat::check(!!drv, error_or(concat("GDALGetDriverByName ", driver)));
+    init();
+    using layout_t =
+        boost::gil::layout<typename boost::gil::color_space_type<T>::type>;
+    using value_t = boost::gil::channel_type<T>::type;
+    constexpr auto colors = as_colors<layout_t>();
+    auto drv = get_driver(driver);
+    auto ext = geometry::raster::point{int(img.width()), int(img.height())};
+    auto ds = create_raster(
+        "", "MEM", ext, as_data_type<value_t>(), colors, mat, crs);
+    image_io(ds.get(), GF_Write, {{0, 0}, ext}, img, color_mapping<T>(colors));
     auto ret = dataset_ptr{GDALCreateCopy(drv, file, ds.get(), 1, 0, 0, 0)};
     boat::check(!!ret, error_or(concat("GDALCreateCopy ", file)));
     return ret;

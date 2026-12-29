@@ -50,6 +50,13 @@ inline void check(OGRErr ec)
         throw std::runtime_error(error_or(concat("gdal OGRErr ", ec)));
 }
 
+inline GDALDriverH get_driver(char const* name)
+{
+    auto ret = GDALGetDriverByName(name);
+    boat::check(!!ret, error_or(concat("GDALGetDriverByName ", name)));
+    return ret;
+}
+
 inline std::string_view get_driver_name(GDALDatasetH ds)
 {
     return GDALGetDriverShortName(GDALGetDatasetDriver(ds));

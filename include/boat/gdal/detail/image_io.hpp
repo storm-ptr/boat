@@ -5,8 +5,7 @@
 
 #include <boat/gdal/detail/utility.hpp>
 #include <boat/geometry/utility.hpp>
-#include <boost/gil.hpp>
-#include <cstdint>
+#include <boat/gil.hpp>
 
 namespace boat::gdal {
 
@@ -28,8 +27,7 @@ consteval GDALDataType as_data_type()
     // clang-format on
 }
 
-template <specialized<boost::gil::image_view> T>
-    requires(!specialized<typename T::value_type, boost::gil::packed_pixel>)
+template <gil::basic_view T>
 void image_io(
     GDALDatasetH ds,
     GDALRWFlag rw,
@@ -37,8 +35,7 @@ void image_io(
     T img,
     std::vector<int> bands = {})
 {
-    using value_t = boost::gil::channel_traits<
-        typename boost::gil::channel_type<T>::type>::value_type;
+    using value_t = boost::gil::channel_type<T>::type;
     constexpr int num_channels = boost::gil::num_channels<T>::value;
     constexpr bool planar = boost::gil::is_planar<T>::value;
     if (bands.empty())
@@ -47,12 +44,6 @@ void image_io(
         ++i;
     auto [x, y, w, h] = geometry::xywh(rect);
     for (size_t i{}; i < (planar ? bands.size() : 1); ++i) {
-        void* data;
-        if constexpr (planar)
-            data = (void*)boost::gil::planar_view_get_raw_data(
-                img, static_cast<int>(i));
-        else
-            data = (void*)boost::gil::interleaved_view_get_raw_data(img);
         check(GDALDatasetRasterIO(
             ds,
             rw,
@@ -60,7 +51,7 @@ void image_io(
             y,
             w,
             h,
-            data,
+            const_cast<value_t*>(&img(0, 0)[i]),
             static_cast<int>(img.width()),
             static_cast<int>(img.height()),
             as_data_type<value_t>(),

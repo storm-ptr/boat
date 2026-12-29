@@ -15,37 +15,42 @@
 #else
 #pragma message("no libpng/zlib")
 #endif
+#include <boost/gil/metafunctions.hpp>
 #include <boost/mp11.hpp>
 #include <cstdint>
 
 namespace boat::gil {
 
+template <class T>
+concept basic_view = boost::gil::view_is_basic<T>::value;
+
 template <class Value, class Layout>
 using image = boost::gil::image<boost::gil::pixel<Value, Layout>, false>;
 
+using channel_types = boost::mp11::mp_list<
+    uint8_t,
+    int8_t,
+    uint16_t,
+    int16_t,
+    uint32_t,
+    int32_t,
+    uint64_t,
+    int64_t,
+    float,
+    double>;
+
+using layouts = boost::mp11::mp_list<
+    boost::gil::abgr_layout_t,
+    boost::gil::argb_layout_t,
+    boost::gil::bgr_layout_t,
+    boost::gil::bgra_layout_t,
+    boost::gil::cmyk_layout_t,
+    boost::gil::gray_layout_t,
+    boost::gil::rgb_layout_t,
+    boost::gil::rgba_layout_t>;
+
 using any_image = boost::mp11::mp_rename<
-    boost::mp11::mp_product<
-        image,
-        boost::mp11::mp_list<
-            uint8_t,
-            int8_t,
-            uint16_t,
-            int16_t,
-            uint32_t,
-            int32_t,
-            uint64_t,
-            int64_t,
-            float,
-            double>,
-        boost::mp11::mp_list<
-            boost::gil::abgr_layout_t,
-            boost::gil::argb_layout_t,
-            boost::gil::bgr_layout_t,
-            boost::gil::bgra_layout_t,
-            boost::gil::cmyk_layout_t,
-            boost::gil::gray_layout_t,
-            boost::gil::rgb_layout_t,
-            boost::gil::rgba_layout_t>>,
+    boost::mp11::mp_product<image, channel_types, layouts>,
     boost::gil::any_image>;
 
 using any_image_view = any_image::const_view_t;

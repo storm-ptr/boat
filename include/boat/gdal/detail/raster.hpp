@@ -3,7 +3,6 @@
 #ifndef BOAT_GDAL_RASTER_HPP
 #define BOAT_GDAL_RASTER_HPP
 
-#include <array>
 #include <boat/db/meta.hpp>
 #include <boat/gdal/detail/gil.hpp>
 #include <boat/gdal/detail/image_io.hpp>
@@ -11,6 +10,31 @@
 #include <boat/tile.hpp>
 
 namespace boat::gdal {
+
+inline dataset_ptr create_raster(
+    char const* file,
+    char const* driver,
+    geometry::raster::point ext,
+    GDALDataType type,
+    std::span<GDALColorInterp const> colors,
+    geometry::matrix const& mat,
+    geometry::spatial_reference const& crs)
+{
+    auto drv = get_driver(driver);
+    auto ret = dataset_ptr{
+        GDALCreate(drv, file, ext.x(), ext.y(), int(colors.size()), type, 0)};
+    boat::check(!!ret, error_or(concat("GDALCreate ", file)));
+    auto const& [xx, xy, x0] = mat.a[0];
+    auto const& [yx, yy, y0] = mat.a[1];
+    auto a = std::array{x0, xx, xy, y0, yx, yy};
+    check(GDALSetGeoTransform(ret.get(), a.data()));
+    check(GDALSetSpatialRef(ret.get(), make_srs(crs).get()));
+    for (auto [i, color] : std::views::enumerate(colors)) {
+        auto b = GDALGetRasterBand(ret.get(), int(i + 1));
+        check(GDALSetRasterColorInterpretation(b, color));
+    }
+    return ret;
+}
 
 inline auto get_bands(GDALDatasetH ds)
 {
@@ -52,33 +76,27 @@ auto to_colors(range_of<db::band> auto&& bands)
 inline gil::any_image
 read(GDALDatasetH ds, db::raster const& rast, tile const& t)
 {
-    auto cs = to_colors(rast.bands);
-    auto ret = [&] {
-        switch (GDALGetDataTypeByName(rast.bands.at(0).type_name.data())) {
-            case GDT_Byte:
-                return make_image<uint8_t>(cs);
-            case GDT_Int8:
-                return make_image<int8_t>(cs);
-            case GDT_UInt16:
-                return make_image<uint16_t>(cs);
-            case GDT_Int16:
-                return make_image<int16_t>(cs);
-            case GDT_UInt32:
-                return make_image<uint32_t>(cs);
-            case GDT_Int32:
-                return make_image<int32_t>(cs);
-            case GDT_UInt64:
-                return make_image<uint64_t>(cs);
-            case GDT_Int64:
-                return make_image<int64_t>(cs);
-            case GDT_Float32:
-                return make_image<float>(cs);
-            case GDT_Float64:
-                return make_image<double>(cs);
-            default:
-                throw std::runtime_error(rast.bands.at(0).type_name);
-        }
-    }();
+    auto& name = rast.bands.at(0).type_name;
+    auto type = GDALGetDataTypeByName(name.data());
+    auto colors = to_colors(rast.bands);
+    auto ret = gil::any_image{};
+    auto found = false;
+    boost::mp11::mp_for_each<gil::channel_types>([&]<class T>(T) {
+        if (type != as_data_type<T>())
+            return;
+        boost::mp11::mp_for_each<gil::layouts>([&]<class L>(L) {
+            if (std::ranges::equal(colors, as_colors<L>())) {
+                ret.emplace<gil::image<T, L>>();
+                found = true;
+            }
+        });
+    });
+    if (!found) {
+        auto os = std::ostringstream{} << "unsupported raster " << name;
+        for (auto c : colors)
+            os << " " << GDALGetColorInterpretationName(c);
+        throw std::runtime_error{os.str()};
+    }
     auto rect = t.rect(rast.extent);
     auto [x, y, w, h] = geometry::xywh(rect);
     auto px = tile::scale(rast.extent, t.z);

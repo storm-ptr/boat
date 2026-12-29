@@ -3,6 +3,7 @@
 #ifndef BOAT_GDAL_GIL_HPP
 #define BOAT_GDAL_GIL_HPP
 
+#include <array>
 #include <boat/gdal/detail/utility.hpp>
 #include <boat/gil.hpp>
 
@@ -25,57 +26,29 @@ consteval GDALColorInterp as_color()
     // clang-format on
 }
 
-template <class T>
+template <class Layout>
 consteval auto as_colors()
 {
-    return []<int... Is>(std::integer_sequence<int, Is...>) {
-        return std::array<GDALColorInterp, sizeof...(Is)>{
-            as_color<boost::mp11::mp_at_c<
-                typename boost::gil::color_space_type<T>::type,
-                boost::mp11::mp_at_c<
-                    typename boost::gil::channel_mapping_type<T>::type,
-                    Is>::value>>()...};
-    }(std::make_integer_sequence<int, boost::gil::num_channels<T>::value>{});
+    return []<class... Cs, class... Is>(
+               boost::mp11::mp_list<Cs...>, boost::mp11::mp_list<Is...>) {
+        auto ret = std::array<GDALColorInterp, sizeof...(Cs)>{};
+        ((ret[Is::value] = as_color<Cs>()), ...);
+        return ret;
+    }(typename Layout::color_space_t{}, typename Layout::channel_mapping_t{});
 }
 
-template <class T, range_of<GDALColorInterp> R>
-auto color_mapping(R&& colors)
+template <class T>
+std::vector<int> color_mapping(std::span<GDALColorInterp const> colors)
 {
     auto ret = std::vector<int>{};
-    for (auto c : as_colors<T>()) {
+    for (auto c : as_colors<typename T::value_type::layout_t>()) {
         auto it = std::ranges::find(colors, c);
         boat::check(
             it != colors.end(),
             concat("color_mapping", GDALGetColorInterpretationName(c)));
-        ret.push_back(static_cast<int>(std::distance(colors.begin(), it)));
+        ret.push_back(int(it - colors.begin()));
     }
     return ret;
-}
-
-template <class T>
-gil::any_image make_image(std::vector<GDALColorInterp> const& colors)
-{
-    auto is = [&](auto... cs) { return colors == std::vector{cs...}; };
-    if (is(GCI_AlphaBand, GCI_BlueBand, GCI_GreenBand, GCI_RedBand))
-        return gil::image<T, boost::gil::abgr_layout_t>{};
-    if (is(GCI_AlphaBand, GCI_RedBand, GCI_GreenBand, GCI_BlueBand))
-        return gil::image<T, boost::gil::argb_layout_t>{};
-    if (is(GCI_BlueBand, GCI_GreenBand, GCI_RedBand))
-        return gil::image<T, boost::gil::bgr_layout_t>{};
-    if (is(GCI_BlueBand, GCI_GreenBand, GCI_RedBand, GCI_AlphaBand))
-        return gil::image<T, boost::gil::bgra_layout_t>{};
-    if (is(GCI_CyanBand, GCI_MagentaBand, GCI_YellowBand, GCI_BlackBand))
-        return gil::image<T, boost::gil::cmyk_layout_t>{};
-    if (is(GCI_GrayIndex))
-        return gil::image<T, boost::gil::gray_layout_t>{};
-    if (is(GCI_RedBand, GCI_GreenBand, GCI_BlueBand))
-        return gil::image<T, boost::gil::rgb_layout_t>{};
-    if (is(GCI_RedBand, GCI_GreenBand, GCI_BlueBand, GCI_AlphaBand))
-        return gil::image<T, boost::gil::rgba_layout_t>{};
-    auto os = std::ostringstream{} << "make_image";
-    for (auto sep = " "; auto c : colors)
-        os << std::exchange(sep, ", ") << GDALGetColorInterpretationName(c);
-    throw std::runtime_error{os.str()};
 }
 
 }  // namespace boat::gdal

@@ -10,6 +10,16 @@
 
 namespace boat::gui {
 
+inline boost::gil::rgba8c_planar_step_view_t const_view(QImage const& img)
+{
+    check(img.format() == QImage::Format_RGBA8888, "QImage::Format_RGBA8888");
+    auto bits = img.constBits();
+    auto pixels = boost::gil::rgba8c_planar_step_ptr_t{
+        {bits, bits + 1, bits + 2, bits + 3}, 4};
+    return interleaved_view(
+        img.width(), img.height(), pixels, img.bytesPerLine());
+}
+
 constexpr auto to_qt = overloaded{
     [](geometry::point auto&& v) { return QPointF(v.x(), v.y()); },
     [](this auto&& self, geometry::curve auto&& v) {

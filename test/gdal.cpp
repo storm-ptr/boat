@@ -2,11 +2,25 @@
 
 #include <boat/detail/address.hpp>
 #include <boat/gdal/catalog.hpp>
-#include <boat/gdal/command.hpp>
 #include <boat/slippy.hpp>
 #include <boost/qvm/mat_operations.hpp>
 #include <boost/test/unit_test.hpp>
 #include "data.hpp"
+
+constexpr auto mat = boat::geometry::matrix{{{2, 1, 3}, {4, -2, 5}, {0, 0, 1}}};
+
+BOOST_AUTO_TEST_CASE(gdal_create_copy)
+{
+    using namespace boat::gdal;
+    using namespace boost::gil;
+    auto img = rgba8_image_t{3, 2, rgba8_pixel_t{1, 2, 3, 4}};
+    view(img)(2, 1)[3] = 0;
+    create_copy("drop.png", "PNG", const_view(img), mat, {.epsg = 4326});
+    auto ds = open("drop.png");
+    auto rast = get_raster(ds.get());
+    BOOST_CHECK(rast.affine == mat && rast.crs.epsg == 4326);
+    BOOST_CHECK(get<rgba8_image_t>(read(ds.get(), rast, {})) == img);
+}
 
 BOOST_AUTO_TEST_CASE(gdal_date_time)
 {
@@ -57,10 +71,7 @@ BOOST_AUTO_TEST_CASE(gdal_source)
 
 BOOST_AUTO_TEST_CASE(gdal_vector)
 {
-    struct {
-        std::string path;
-        std::string driver;
-    } tests[] = {
+    std::pair<std::string, std::string> tests[] = {
         {"", "MEM"},
         {"./drop.gdal_vector.gpkg", "GPKG"},
         {"./drop.gdal_vector.sqlite", "SQLite"},
@@ -70,7 +81,7 @@ BOOST_AUTO_TEST_CASE(gdal_vector)
         // OFTDateTime is created without ms
         // {boat::config::mysql_gdal_address, ""},
     };
-    for (auto [path, driver] : tests) {
+    for (auto& [path, driver] : tests) {
         if (path.empty() && driver.empty())
             continue;
         auto cat = boat::gdal::catalog{};
@@ -89,84 +100,65 @@ BOOST_AUTO_TEST_CASE(gdal_raster)
     cat1.zmax = 2;
     auto rast1 = cat1.get_raster(cat1.layers().at(0));
 
-    auto z = boat::tile::zmax(rast1.extent);
-    auto tiles = boat::tile::all(rast1.extent, z) | std::views::take(16) |
+    auto tiles = boat::tile::all(rast1.extent, cat1.zmax) |
                  std::ranges::to<std::vector>();
     BOOST_CHECK(!tiles.empty());
     auto img1 = cat1.read(rast1, tiles) | std::ranges::to<std::map>();
     BOOST_CHECK_EQUAL(img1.size(), tiles.size());
 
-    struct {
-        char const* path;
-        char const* driver;
-    } tests[] = {
+    std::pair<char const*, char const*> tests[] = {
         {"./drop.gdal_raster.tif", "GTiff"},
         {"./drop.gdal_raster.gpkg", "GPKG"}};
-    for (auto [path, driver] : tests) {
+    for (auto& [path, driver] : tests) {
         auto cat2 = boat::gdal::catalog{};
         cat2.dataset = boat::gdal::create(path, driver, rast1);
         auto rast2 = cat2.get_raster(cat2.layers().at(0));
 
-        for (auto [tile, img] : img1)
+        for (auto& [tile, img] : img1)
             cat2.write(rast2, tile.rect(rast2.extent), const_view(img));
         auto img2 = cat2.read(rast2, tiles) | std::ranges::to<std::map>();
-        BOOST_CHECK_EQUAL(img2.size(), tiles.size());
-        for (auto& tile : tiles)
-            BOOST_CHECK(img1.at(tile) == img2.at(tile));
+        BOOST_CHECK(img1 == img2);
     }
 }
 
 BOOST_AUTO_TEST_CASE(gdal_image_io)
 {
-    namespace gil = boost::gil;
-    namespace geo = boat::geometry;
-    boat::gdal::init();
-    auto ds = boat::gdal::dataset_ptr{
-        GDALCreate(GDALGetDriverByName("MEM"), "", 4, 4, 3, GDT_Byte, nullptr)};
-    BOOST_REQUIRE(ds);
-    auto expected = gil::rgb8_image_t{4, 4};
-    for (int y = 0; y < 4; ++y)
-        for (int x = 0; x < 4; ++x)
-            gil::view(expected)(x, y) = gil::rgb8_pixel_t(
-                1 + x + 4 * y, 21 + x + 4 * y, 41 + x + 4 * y);
+    using namespace boat::gdal;
+    using namespace boost::gil;
+    auto src = rgb8_image_t{4, 4};
+    for (int i{}; i < std::ssize(view(src)); ++i)
+        view(src)[i] = rgb8_pixel_t(1 + i, 21 + i, 41 + i);
+    auto rast = boat::db::raster{
+        .bands{{"red", "byte"}, {"green", "byte"}, {"blue", "byte"}},
+        .extent{4, 4},
+        .affine = mat,
+        .crs = {.epsg = 4326}};
+    auto ds = create("", "MEM", rast);
+    auto full = boat::geometry::raster::box{{0, 0}, rast.extent};
     auto check = [&](auto img, int margin) {
-        auto v = gil::view(img);
+        auto v = view(img);
         auto n = 4 - 2 * margin;
-        auto crop = gil::subimage_view(v, margin, margin, n, n);
-        auto window =
-            geo::raster::box{{margin, margin}, {margin + n, margin + n}};
-        auto background = gil::rgb8_pixel_t{201, 202, 203};
-        gil::fill_pixels(v, background);
-        gil::copy_pixels(
-            gil::subimage_view(gil::const_view(expected), margin, margin, n, n),
-            crop);
-        auto want = img;
-        auto actual = gil::rgb8_image_t{4, 4};
-        for (int i = 0; i < 3; ++i)
-            BOOST_REQUIRE_EQUAL(
-                GDALFillRaster(GDALGetRasterBand(ds.get(), i + 1), 201 + i, 0),
-                CE_None);
-        boat::gdal::image_io(ds.get(), GF_Write, window, crop);
-        boat::gdal::image_io(
-            ds.get(),
-            GF_Read,
-            {{0, 0}, {int(actual.width()), int(actual.height())}},
-            gil::view(actual));
-        boat::gdal::image_io(
-            ds.get(),
-            GF_Write,
-            {{0, 0}, {int(expected.width()), int(expected.height())}},
-            gil::const_view(expected));
-        gil::fill_pixels(v, background);
-        boat::gdal::image_io(ds.get(), GF_Read, window, crop);
-        BOOST_CHECK(
-            gil::equal_pixels(gil::const_view(actual), gil::const_view(want)));
-        BOOST_CHECK(gil::equal_pixels(v, gil::const_view(want)));
+        auto crop = subimage_view(v, margin, margin, n, n);
+        auto window = boat::geometry::raster::box{
+            {margin, margin}, {margin + n, margin + n}};
+        auto color = rgb8_pixel_t{201, 202, 203};
+        fill_pixels(v, color);
+        copy_pixels(subimage_view(const_view(src), margin, margin, n, n), crop);
+        auto want = rgb8_image_t{img};
+        auto dst = rgb8_image_t{4, 4, color};
+        image_io(ds.get(), GF_Write, full, const_view(dst));
+        image_io(ds.get(), GF_Write, window, crop);
+        image_io(ds.get(), GF_Read, full, view(dst));
+        fill_pixels(v, color);
+        image_io(ds.get(), GF_Write, full, const_view(src));
+        image_io(ds.get(), GF_Read, window, crop);
+        BOOST_CHECK(dst == want);
+        BOOST_CHECK(img == want);
     };
     for (size_t alignment : {0, 16})
         for (int margin : {0, 1}) {
-            check(gil::rgb8_image_t{4, 4, alignment}, margin);
-            check(gil::rgb8_planar_image_t{4, 4, alignment}, margin);
+            check(rgb8_image_t{4, 4, alignment}, margin);
+            check(rgb8_planar_image_t{4, 4, alignment}, margin);
         }
 }
 
@@ -179,7 +171,7 @@ BOOST_AUTO_TEST_CASE(gdal_raster_edge_tiles)
         auto rast = boat::db::raster{
             .bands{{"gray", "byte"}},
             .extent = ext,
-            .affine{{{2, 1, 3}, {4, -2, 5}, {0, 0, 1}}},
+            .affine = mat,
             .crs = {.epsg = 4326}};
         cat.dataset = boat::gdal::create("", "MEM", rast);
         BOOST_CHECK(cat.get_raster({}).affine == rast.affine);

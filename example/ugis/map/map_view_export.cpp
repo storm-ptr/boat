@@ -5,6 +5,7 @@
 #include <boat/db/catalog.hpp>
 #include <boat/gdal/create.hpp>
 #include <boat/geometry/raster.hpp>
+#include <boat/gui/qt.hpp>
 #include <filesystem>
 #include "db.h"
 #include "dialogs.h"
@@ -13,7 +14,6 @@
 
 namespace db = boat::db;
 namespace geo = boat::geometry;
-namespace gil = boost::gil;
 
 void map_view::save_png()
 try {
@@ -26,20 +26,12 @@ try {
     auto mat = geo::affine(ext, v.center, crs, v.resolution);
     auto image = grab().toImage().convertToFormat(QImage::Format_RGBA8888);
     auto px = 1. / image.devicePixelRatio();
-    auto bits = reinterpret_cast<gil::rgba8c_ptr_t>(image.constBits());
     boat::gdal::create_copy(
         path.toUtf8().constData(),
         "PNG",
-        {.bands{
-             {"red", "byte"},
-             {"green", "byte"},
-             {"blue", "byte"},
-             {"alpha", "byte"}},
-         .extent{image.width(), image.height()},
-         .affine = mat * boost::qvm::diag_mat(boost::qvm::vec{{px, px, 1.}}),
-         .crs = {.proj4 = crs.str()}},
-        gil::interleaved_view(
-            image.width(), image.height(), bits, image.bytesPerLine()));
+        boat::gui::const_view(image),
+        mat * boost::qvm::diag_mat(boost::qvm::vec{{px, px, 1.}}),
+        {.proj4 = crs.str()});
 }
 catch (std::exception const& e) {
     QMessageBox::warning(this, {}, QString::fromUtf8(e.what()));
