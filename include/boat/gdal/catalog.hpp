@@ -5,9 +5,9 @@
 
 #include <boat/db/catalog.hpp>
 #include <boat/db/query.hpp>
-#include <boat/gdal/dataset.hpp>
-#include <boat/gdal/detail/raster.hpp>
+#include <boat/gdal/create.hpp>
 #include <boat/gdal/detail/vector.hpp>
+#include <boat/gdal/open.hpp>
 
 namespace boat::gdal {
 

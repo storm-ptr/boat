@@ -1,22 +1,11 @@
 // Andrew Naplavkov
 
-#ifndef BOAT_GDAL_DATASET_HPP
-#define BOAT_GDAL_DATASET_HPP
+#ifndef BOAT_GDAL_CREATE_HPP
+#define BOAT_GDAL_CREATE_HPP
 
-#include <boat/db/meta.hpp>
-#include <boat/gdal/detail/utility.hpp>
+#include <boat/gdal/detail/raster.hpp>
 
 namespace boat::gdal {
-
-inline dataset_ptr open(char const* file, bool update = false)
-{
-    init();
-    char const* opts[] = {"MSSQLSPATIAL_USE_BCP=NO", nullptr};
-    auto flags = update ? GDAL_OF_UPDATE : GDAL_OF_READONLY;
-    auto ret = dataset_ptr{GDALOpenEx(file, flags, 0, opts, 0)};
-    boat::check(!!ret, error_or(concat("GDALOpenEx ", file)));
-    return ret;
-}
 
 inline dataset_ptr create(char const* file, char const* driver)
 {
@@ -64,6 +53,21 @@ create(char const* file, char const* driver, db::raster const& rast)
     return ret;
 }
 
+inline dataset_ptr create_copy(
+    char const* file,
+    char const* driver,
+    db::raster const& rast,
+    gil::any_image_view img)
+{
+    auto ds = create("", "MEM", rast);
+    write(ds.get(), rast, {{0, 0}, rast.extent}, img);
+    auto drv = GDALGetDriverByName(driver);
+    boat::check(!!drv, error_or(concat("GDALGetDriverByName ", driver)));
+    auto ret = dataset_ptr{GDALCreateCopy(drv, file, ds.get(), 1, 0, 0, 0)};
+    boat::check(!!ret, error_or(concat("GDALCreateCopy ", file)));
+    return ret;
+}
+
 }  // namespace boat::gdal
 
-#endif  // BOAT_GDAL_DATASET_HPP
+#endif  // BOAT_GDAL_CREATE_HPP

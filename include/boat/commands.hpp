@@ -6,7 +6,7 @@
 #include <boat/db/command.hpp>
 #if __has_include(<gdal.h>)
 #include <boat/gdal/command.hpp>
-#include <boat/gdal/dataset.hpp>
+#include <boat/gdal/open.hpp>
 #endif
 #include <boat/sql/commands.hpp>
 

@@ -7,6 +7,7 @@
 #include <boat/db/meta.hpp>
 #include <boat/gdal/detail/gil.hpp>
 #include <boat/gdal/detail/image_io.hpp>
+#include <boat/tile.hpp>
 
 namespace boat::gdal {
 
