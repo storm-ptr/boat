@@ -34,7 +34,7 @@ struct postgres : dialect {
             "\n   then udt_name else data_type end"
             "\n , coalesce(character_maximum_length, datetime_precision)"
             "\n , srid, case auth_name when 'EPSG' then auth_srid end epsg"
-            "\n , srtext, proj4text"
+            "\n , proj4text, srtext"
             "\n from information_schema.columns c"
             "\n left join l using (table_schema, table_name, column_name)"
             "\n left join public.spatial_ref_sys using (srid)"

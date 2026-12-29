@@ -37,7 +37,7 @@ inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
 {
     OGRLayerH ret = 0;
     for (auto& col : tbl.columns | std::views::filter(db::has_coord_sys)) {
-        auto crs = make_srs(col.epsg, col.wkt, col.proj4);
+        auto crs = make_srs(col.crs);
         auto fld = unique_ptr<OGRGeomFieldDefnHS, OGR_GFld_Destroy>{
             OGR_GFld_Create(col.column_name.data(), wkbUnknown)};
         OGR_GFld_SetSpatialRef(fld.get(), crs.get());

@@ -30,9 +30,7 @@ struct column {
     std::string type_name;  ///< Lowercase.
     int length;
     int srid;
-    int epsg;
-    std::string wkt;
-    std::string proj4;
+    geometry::spatial_reference crs;
 };
 
 column const& find(range_of<column> auto&& cols, std::string_view column_name)
@@ -44,7 +42,8 @@ column const& find(range_of<column> auto&& cols, std::string_view column_name)
 
 inline bool has_coord_sys(column const& col)
 {
-    return col.epsg > 0 || !col.wkt.empty() || !col.proj4.empty();
+    auto& crs = col.crs;
+    return crs.epsg > 0 || !crs.proj4.empty() || !crs.wkt.empty();
 }
 
 struct index_key {
@@ -103,26 +102,10 @@ struct raster {
     std::string column_name;
     std::vector<band> bands;
     geometry::raster::point extent;
-    double xorig;
-    double yorig;
-    double xscale;
-    double yscale;
-    double xskew;
-    double yskew;
+    geometry::matrix affine;  ///< Maps pixels to spatial coordinates.
     int srid;
-    int epsg;
-    std::string wkt;
-    std::string proj4;
+    geometry::spatial_reference crs;
 };
-
-/// Maps pixels to spatial coordinates.
-inline geometry::matrix affine(raster const& r)
-{
-    return {
-        {{r.xscale, r.xskew, r.xorig},
-         {r.yskew, r.yscale, r.yorig},
-         {0., 0., 1.}}};
-}
 
 }  // namespace boat::db
 

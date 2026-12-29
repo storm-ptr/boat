@@ -35,7 +35,7 @@ inline std::generator<variant> vectors(layer_query const& q)
             rq.select_list.push_back(c.column_name);
     rq.select_list.push_back(col);
     auto& fld = db::find(tbl.columns, col);
-    auto tf = geo::make<geo::srs::transformation<>>(fld.epsg, fld.proj4);
+    auto tf = geo::make<geo::srs::transformation<>>(fld.crs);
     auto xy2ll = geo::transform(geo::backward(tf));
     auto seen = feature_rows{};
     auto done = bgi::rtree<geo::cartesian::box, bgi::rstar<4>>{};
@@ -71,12 +71,12 @@ inline std::generator<variant> rasters(layer_query const& q)
         co_return;
     auto r = get_raster(q.cache.get(), q.cache_key, q.layer, q.catalog);
     auto meters = std::next(grid.begin(), grid.size() > 1)->first;
-    auto mat = affine(r);
-    auto crs = geo::make<decltype(raster::crs)>(r.epsg, r.proj4);
+    auto crs = geo::make<decltype(raster::crs)>(r.crs);
     auto tf =
         std::visit([](auto const& v) { return geo::transformation(v); }, crs);
     auto uncached = std::vector<tile>{};
-    for (auto& t : tiles(grid.begin()->second, meters, r.extent, mat, tf)) {
+    for (auto& t :
+         tiles(grid.begin()->second, meters, r.extent, r.affine, tf)) {
         auto any =
             q.cache ? q.cache->get(std::pair{q.cache_key, t}) : std::any{};
         if (!any.has_value()) {
@@ -85,7 +85,7 @@ inline std::generator<variant> rasters(layer_query const& q)
         }
         co_yield raster{
             std::any_cast<decltype(raster::rgba)>(std::move(any)),
-            mat * t.affine(r.extent),
+            r.affine * t.affine(r.extent),
             crs};
     }
     if (uncached.empty() || q.stop.stop_requested())
@@ -94,7 +94,7 @@ inline std::generator<variant> rasters(layer_query const& q)
         auto rgba = gil::to<decltype(raster::rgba)>(const_view(img));
         if (q.cache)
             q.cache->put(std::pair{q.cache_key, t}, rgba);
-        co_yield raster{std::move(rgba), mat * t.affine(r.extent), crs};
+        co_yield raster{std::move(rgba), r.affine * t.affine(r.extent), crs};
         if (q.stop.stop_requested())
             co_return;
     }

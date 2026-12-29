@@ -50,11 +50,9 @@ inline db::table migrate(db::command& cmd, db::table const& tbl)
         .index_keys{tbl.index_keys}};
     for (auto& in : tbl.columns) {
         auto out = adaptors::make(tbl.dbms, in)->migrate(ret.dbms);
-        out.srid = out.epsg
-                       ? db::get<int>(
-                             cmd.exec(dialects::find(cmd.dbms()).srid(out.epsg))
-                                 .value())
-                       : 0;
+        if (auto epsg = out.crs.epsg)
+            out.srid = db::get<int>(
+                cmd.exec(dialects::find(ret.dbms).srid(epsg)).value());
         ret.columns.push_back(std::move(out));
     }
     for (auto& col : ret.columns) {

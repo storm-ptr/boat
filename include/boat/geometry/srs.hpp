@@ -50,7 +50,7 @@ srs::transformation<> transformation(projection_parameters auto const& v)
 
 /// Prefers positive EPSG to PROJ.4. Throws if neither is available.
 template <class T>
-T make(int epsg, std::string const& proj4)
+T make(spatial_reference const& crs)
 {
     auto init = [](auto v) {
         if constexpr (std::same_as<T, srs::transformation<>>)
@@ -58,10 +58,10 @@ T make(int epsg, std::string const& proj4)
         else
             return T{std::move(v)};
     };
-    if (epsg > 0)
-        return init(srs::epsg{epsg});
-    if (!proj4.empty())
-        return init(srs::proj4{proj4});
+    if (crs.epsg > 0)
+        return init(srs::epsg{crs.epsg});
+    if (!crs.proj4.empty())
+        return init(srs::proj4{crs.proj4});
     throw std::runtime_error("no SRS");
 }
 

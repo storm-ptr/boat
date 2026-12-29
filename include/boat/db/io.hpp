@@ -6,6 +6,7 @@
 #include <boat/db/detail/manip.hpp>
 #include <boat/db/meta.hpp>
 #include <boat/db/rowset.hpp>
+#include <format>
 
 namespace boat::db {
 
@@ -71,11 +72,9 @@ auto& operator<<(ostream auto& out, raster const& in)
         out << std::exchange(sep, ", ") << band.color_name << ":"
             << band.type_name;
     return out << "}\n, width: " << in.extent.x()
-               << "\n, height: " << in.extent.y() << "\n, xorig: " << in.xorig
-               << "\n, yorig: " << in.yorig << "\n, xscale: " << in.xscale
-               << "\n, yscale: " << in.yscale << "\n, xskew: " << in.xskew
-               << "\n, yskew: " << in.yskew << "\n, srid: " << in.srid
-               << " }\n";
+               << "\n, height: " << in.extent.y()
+               << "\n, affine: " << std::format("{}", in.affine.a)
+               << "\n, srid: " << in.srid << " }\n";
 }
 
 }  // namespace boat::db

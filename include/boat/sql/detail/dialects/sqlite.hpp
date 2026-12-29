@@ -27,7 +27,7 @@ struct sqlite : dialect {
         return {
             "\n select c.*"
             "\n , case r.auth_name when 'epsg' then r.auth_srid else null end"
-            "\n , r.srtext, r.proj4text"
+            "\n , r.proj4text, r.srtext"
             "\n from ("
             "\n  select null, name, type, 0"
             "\n  , (select srid from geometry_columns"

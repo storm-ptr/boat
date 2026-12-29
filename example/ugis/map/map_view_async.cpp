@@ -23,8 +23,8 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
     auto cat = make_catalog(l.address);
     if (lyr.raster) {
         auto rast = cat->get_raster(lyr);
-        auto tf = geo::make<geo::srs::transformation<>>(rast.epsg, rast.proj4);
-        return geo::transform(geo::forward(affine(rast)), geo::backward(tf))(
+        auto tf = geo::make<geo::srs::transformation<>>(rast.crs);
+        return geo::transform(geo::forward(rast.affine), geo::backward(tf))(
             point{rast.extent.x() * .5, rast.extent.y() * .5});
     }
     auto tbl = cat->get_table(lyr.schema_name, lyr.table_name);
@@ -33,7 +33,7 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
         std::ranges::find(tbl.columns, col, &boat::db::column::column_name);
     if (it == tbl.columns.end() || tok.stop_requested())
         return {};
-    auto tf = geo::make<geo::srs::transformation<>>(it->epsg, it->proj4);
+    auto tf = geo::make<geo::srs::transformation<>>(it->crs);
     auto rs =
         cat->select(tbl, boat::db::page{.select_list = {col}, .limit = 1}, tok);
     if (rs.empty() || !std::holds_alternative<boat::blob>(rs.value()))

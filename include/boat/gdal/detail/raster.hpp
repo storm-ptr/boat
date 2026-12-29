@@ -7,6 +7,7 @@
 #include <boat/db/meta.hpp>
 #include <boat/gdal/detail/gil.hpp>
 #include <boat/gdal/detail/image_io.hpp>
+#include <boat/gdal/detail/srs.hpp>
 #include <boat/tile.hpp>
 
 namespace boat::gdal {
@@ -28,23 +29,16 @@ inline db::raster get_raster(GDALDatasetH ds)
 {
     auto a = std::array<double, 6>{};
     check(GDALGetGeoTransform(ds, a.data()));
-    auto crs = GDALGetSpatialRef(ds);
-    auto epsg = get_epsg(crs);
+    auto& [x0, xx, xy, y0, yx, yy] = a;
+    auto crs = get_srs(GDALGetSpatialRef(ds));
     return {
         .table_name{"_layer"},
         .column_name{"raster"},
         .bands{get_bands(ds)},
         .extent{GDALGetRasterXSize(ds), GDALGetRasterYSize(ds)},
-        .xorig = a[0],
-        .yorig = a[3],
-        .xscale = a[1],
-        .yscale = a[5],
-        .xskew = a[2],
-        .yskew = a[4],
-        .srid = epsg,
-        .epsg = epsg,
-        .wkt = get_wkt(crs),
-        .proj4 = get_proj4(crs)};
+        .affine{{{xx, xy, x0}, {yx, yy, y0}, {0., 0., 1.}}},
+        .srid = crs.epsg,
+        .crs = std::move(crs)};
 }
 
 auto to_colors(range_of<db::band> auto&& bands)

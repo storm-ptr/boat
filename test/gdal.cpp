@@ -3,9 +3,8 @@
 #include <boat/detail/address.hpp>
 #include <boat/gdal/catalog.hpp>
 #include <boat/gdal/command.hpp>
-#include <boat/gdal/detail/image_io.hpp>
-#include <boat/geometry/raster.hpp>
 #include <boat/slippy.hpp>
+#include <boost/qvm/mat_operations.hpp>
 #include <boost/test/unit_test.hpp>
 #include "data.hpp"
 
@@ -173,21 +172,17 @@ BOOST_AUTO_TEST_CASE(gdal_image_io)
 
 BOOST_AUTO_TEST_CASE(gdal_raster_edge_tiles)
 {
-    for (auto ext :
-         {boat::geometry::raster::point{512, 512},
-          {513, 513},
-          {515, 515},
-          {513, 1},
-          {1, 515},
-          {1, 1}}) {
+    boat::geometry::raster::point extents[] = {
+        {512, 512}, {513, 513}, {515, 515}, {513, 1}, {1, 515}, {1, 1}};
+    for (auto ext : extents) {
         auto cat = boat::gdal::catalog{};
         auto rast = boat::db::raster{
             .bands{{"gray", "byte"}},
             .extent = ext,
-            .xscale = 1,
-            .yscale = -1,
-            .epsg = 4326};
+            .affine{{{2, 1, 3}, {4, -2, 5}, {0, 0, 1}}},
+            .crs = {.epsg = 4326}};
         cat.dataset = boat::gdal::create("", "MEM", rast);
+        BOOST_CHECK(cat.get_raster({}).affine == rast.affine);
         BOOST_REQUIRE_EQUAL(
             GDALFillRaster(GDALGetRasterBand(cat.dataset.get(), 1), 29, 0),
             CE_None);

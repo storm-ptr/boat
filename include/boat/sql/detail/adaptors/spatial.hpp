@@ -17,7 +17,7 @@ struct spatial : impl<geometry::geographic::variant> {
             .kind{kind_},
             .column_name{col_->column_name},
             .type_name = "geometry",
-            .epsg = col_->epsg};
+            .crs = {.epsg = col_->crs.epsg}};
     }
 
     void select(db::query& qry) const override

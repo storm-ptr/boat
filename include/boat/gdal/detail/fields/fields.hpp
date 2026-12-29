@@ -43,10 +43,8 @@ constexpr auto to_column = overloaded{
             .kind{v.kind},
             .column_name = v.name,
             .type_name = to_lower(OGRGeometryTypeToName(v.type)),
-            .srid = v.epsg,
-            .epsg = v.epsg,
-            .wkt = v.wkt,
-            .proj4 = v.proj4};
+            .srid = v.crs.epsg,
+            .crs = v.crs};
     }};
 
 inline auto to_index_key(OGRLayerH lyr)

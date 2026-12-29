@@ -34,15 +34,11 @@ create(char const* file, char const* driver, db::raster const& rast)
         GDALGetDataTypeByName(rast.bands.at(0).type_name.data()),
         0)};
     boat::check(!!ret, error_or(concat("GDALCreate ", file)));
-    auto a = std::array{
-        rast.xorig,
-        rast.xscale,
-        rast.xskew,
-        rast.yorig,
-        rast.yskew,
-        rast.yscale};
+    auto const& [xx, xy, x0] = rast.affine.a[0];
+    auto const& [yx, yy, y0] = rast.affine.a[1];
+    auto a = std::array{x0, xx, xy, y0, yx, yy};
     check(GDALSetGeoTransform(ret.get(), a.data()));
-    auto crs = make_srs(rast.epsg, rast.wkt, rast.proj4);
+    auto crs = make_srs(rast.crs);
     check(GDALSetSpatialRef(ret.get(), crs.get()));
     for (auto [i, band] : std::views::enumerate(rast.bands)) {
         auto b = GDALGetRasterBand(ret.get(), int(i + 1));

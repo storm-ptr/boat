@@ -20,7 +20,7 @@ table to_table()
         col.kind = kind<U>::value;
         col.column_name = std::move(name);
         if (col.kind == kind<geometry::geographic::variant>::value)
-            col.epsg = 4326;
+            col.crs.epsg = 4326;
     });
     return ret;
 }

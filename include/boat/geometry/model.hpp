@@ -8,6 +8,7 @@
 #include <boost/geometry/geometries/geometries.hpp>
 #include <boost/qvm/mat.hpp>
 #include <map>
+#include <string>
 
 namespace boat::geometry {
 
@@ -105,6 +106,12 @@ using cartesian = d2<double, cs::cartesian>;
 using geographic = d2<double, cs::geographic<boost::geometry::degree>>;
 using matrix = boost::qvm::mat<double, 3, 3>;
 using raster = d2<int, cs::cartesian>;
+
+struct spatial_reference {
+    int epsg{};
+    std::string proj4;
+    std::string wkt;
+};
 
 template <class T>
 using d2_t =

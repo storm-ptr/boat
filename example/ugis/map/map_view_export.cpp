@@ -26,8 +26,6 @@ try {
     auto mat = geo::affine(ext, v.center, crs, v.resolution);
     auto image = grab().toImage().convertToFormat(QImage::Format_RGBA8888);
     auto px = 1. / image.devicePixelRatio();
-    auto const& [xx, xy, x0] = mat.a[0];
-    auto const& [yx, yy, y0] = mat.a[1];
     auto bits = reinterpret_cast<gil::rgba8c_ptr_t>(image.constBits());
     boat::gdal::create_copy(
         path.toUtf8().constData(),
@@ -38,13 +36,8 @@ try {
              {"blue", "byte"},
              {"alpha", "byte"}},
          .extent{image.width(), image.height()},
-         .xorig = x0,
-         .yorig = y0,
-         .xscale = xx * px,
-         .yscale = yy * px,
-         .xskew = xy * px,
-         .yskew = yx * px,
-         .proj4 = crs.str()},
+         .affine = mat * boost::qvm::diag_mat(boost::qvm::vec{{px, px, 1.}}),
+         .crs = {.proj4 = crs.str()}},
         gil::interleaved_view(
             image.width(), image.height(), bits, image.bytesPerLine()));
 }
@@ -68,7 +61,7 @@ try {
     for (auto [name, value] : std::views::zip(rs.columns, row))
         tbl.columns.push_back(
             {.kind = std::visit(kind, value), .column_name = name});
-    tbl.columns.back().epsg = 4326;
+    tbl.columns.back().crs.epsg = 4326;
     auto dir = QTemporaryDir{path + ".XXXXXX"};
     boat::check(dir.isValid(), "temporary directory");
     auto tmp = dir.filePath("data.geojson");

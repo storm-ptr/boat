@@ -24,7 +24,7 @@ struct mysql : dialect {
             "\n , c.srs_id"
             "\n , case r.organization when 'EPSG'"
             "\n   then r.organization_coordsys_id else null end"
-            "\n , r.definition, null"
+            "\n , null, r.definition"
             "\n from information_schema.columns c"
             "\n left join information_schema.st_spatial_reference_systems r"
             "\n on r.srs_id = c.srs_id"

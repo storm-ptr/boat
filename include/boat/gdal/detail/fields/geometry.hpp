@@ -4,7 +4,7 @@
 #define BOAT_GDAL_FIELDS_GEOMETRY_HPP
 
 #include <boat/db/adapted/adapted.hpp>
-#include <boat/gdal/detail/utility.hpp>
+#include <boat/gdal/detail/srs.hpp>
 
 namespace boat::gdal::fields {
 
@@ -15,24 +15,19 @@ struct geometry {
 
     std::string name;
     OGRwkbGeometryType type;
-    int epsg;
-    std::string wkt;
-    std::string proj4;
+    boat::geometry::spatial_reference crs;
     int index;
 
     static geometry make(OGRFeatureDefnH fd, int index)
     {
         auto fld = OGR_FD_GetGeomFieldDefn(fd, index);
-        auto crs = OGR_GFld_GetSpatialRef(fld);
         auto name = std::string{OGR_GFld_GetNameRef(fld)};
         if (name.empty())
             name = alias;
         return {
             .name = std::move(name),
             .type = OGR_GFld_GetType(fld),
-            .epsg = crs ? get_epsg(crs) : 4326,
-            .wkt = crs ? get_wkt(crs) : "",
-            .proj4 = crs ? get_proj4(crs) : "",
+            .crs = get_srs(OGR_GFld_GetSpatialRef(fld), 4326),
             .index = index};
     }
 

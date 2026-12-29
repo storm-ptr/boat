@@ -58,6 +58,7 @@ public:
         auto lim =
             std::nexttoward(numbers::pi * numbers::earth::equatorial_radius, 0);
         auto sz = tile::size * pow2(zmax);
+        auto scale = 2 * lim / sz;
         return {
             .table_name{"_layer"},
             .column_name{"raster"},
@@ -67,12 +68,9 @@ public:
                 {"blue", "byte"},
                 {"alpha", "byte"}},
             .extent{sz, sz},
-            .xorig = -lim,
-            .yorig = lim,
-            .xscale = 2 * lim / sz,
-            .yscale = -2 * lim / sz,
+            .affine{{{scale, 0., -lim}, {0., -scale, lim}, {0., 0., 1.}}},
             .srid = epsg,
-            .epsg = epsg};
+            .crs = {.epsg = epsg}};
     }
 
     std::generator<std::pair<tile, gil::any_image>> read(
