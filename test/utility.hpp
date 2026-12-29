@@ -19,10 +19,10 @@ bool operator==(T const& lhs, T const& rhs)
 
 template <class F, class Arg>
 struct scoped_revoke {
-    F f;
+    F fn;
     Arg arg;
-    scoped_revoke(F f, Arg const& arg) : f{f}, arg{std::invoke(f, arg)} {}
-    ~scoped_revoke() { std::invoke(f, arg); }
+    scoped_revoke(F fn, Arg const& arg) : fn{fn}, arg{std::invoke(fn, arg)} {}
+    ~scoped_revoke() { std::invoke(fn, arg); }
 };
 
 inline std::generator<boat::geometry::geographic::point> geographic_random()
@@ -37,7 +37,7 @@ inline std::generator<boat::geometry::geographic::point> geographic_random()
     }
 }
 
-#define BOAT_LIFT(f) \
-    []<class... Args>(Args&&... args) { return f(std::forward<Args>(args)...); }
+#define BOAT_LIFT(fn) \
+    [](auto&&... args) { return fn(std::forward<decltype(args)>(args)...); }
 
 #endif  // BOAT_TEST_UTILITY_HPP

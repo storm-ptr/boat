@@ -32,13 +32,13 @@ auto get_or_invoke(
     cache* ptr,
     any_hashable const& key,
     std::stop_token tok,
-    F&& f,
+    F&& fn,
     Args&&... args)
 {
     if (auto any = ptr ? ptr->get(key) : std::any{}; any.has_value())
         return std::any_cast<std::decay_t<std::invoke_result_t<F, Args...>>>(
             std::move(any));
-    auto ret = std::invoke(std::forward<F>(f), std::forward<Args>(args)...);
+    auto ret = std::invoke(std::forward<F>(fn), std::forward<Args>(args)...);
     if (ptr && !tok.stop_requested())
         ptr->put(key, ret);
     return ret;

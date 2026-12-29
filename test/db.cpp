@@ -17,6 +17,30 @@ BOOST_AUTO_TEST_CASE(db)
     std::cout << std::fixed << std::setprecision(2) << rs << "\n";
 }
 
+struct edge {
+    struct point {
+        int x;
+        int y;
+    };
+
+    int id;
+    point from;
+    point to;
+};
+
+BOOST_AUTO_TEST_CASE(db_nested)
+{
+    using namespace boat::db;
+    auto names = {"id", "from_x", "from_y", "to_x", "to_y"};
+    auto tbl = to_table<edge>();
+    BOOST_CHECK(
+        std::ranges::equal(tbl.columns, names, {}, &column::column_name));
+    auto rs = to_rowset(std::vector<edge>{});
+    BOOST_CHECK(std::ranges::equal(rs.columns, names));
+    rs = to_rowset(std::array{edge{1, {2, 3}, {4, 5}}});
+    BOOST_CHECK_EQUAL((rs | view<edge>)[0].to.y, 5);
+}
+
 BOOST_AUTO_TEST_CASE(db_query_identifier)
 {
     auto qry = boat::db::query{boat::db::id{R"(a"b)"}};
