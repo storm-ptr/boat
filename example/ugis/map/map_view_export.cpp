@@ -53,7 +53,7 @@ try {
     for (auto [name, value] : std::views::zip(rs.columns, row))
         tbl.columns.push_back(
             {.kind = std::visit(kind, value), .column_name = name});
-    tbl.columns.back().crs.epsg = 4326;
+    tbl.columns.back().crs.emplace().epsg = 4326;
     auto dir = QTemporaryDir{path + ".XXXXXX"};
     boat::check(dir.isValid(), "temporary directory");
     auto tmp = dir.filePath("data.geojson");

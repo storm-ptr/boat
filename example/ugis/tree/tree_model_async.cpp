@@ -39,7 +39,7 @@ void tree_model::add_geometry(QModelIndex const& idx, geographic::variant geom)
         auto cat = make_catalog(l.address, true);
         auto tbl = cat->get_table(layer.schema_name, layer.table_name);
         auto& col = boat::db::find(tbl.columns, layer.column_name);
-        auto tf = geo::make<geo::srs::transformation<>>(col.crs);
+        auto tf = geo::make<geo::srs::transformation<>>(col.crs.value());
         auto ll2xy = geo::transform(geo::forward(tf));
         auto out = ll2xy(geom);
         boat::check(!!out, "cannot transform ruler geometry");

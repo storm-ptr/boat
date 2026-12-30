@@ -13,11 +13,10 @@ struct spatial : impl<geometry::geographic::variant> {
 
     db::column migrate(std::string_view) const override
     {
-        return {
-            .kind{kind_},
-            .column_name{col_->column_name},
-            .type_name = "geometry",
-            .crs = {.epsg = col_->crs.epsg}};
+        auto ret = column("geometry");
+        if (col_->crs && col_->crs->epsg > 0)
+            ret.crs.emplace().epsg = col_->crs->epsg;
+        return ret;
     }
 
     void select(db::query& qry) const override

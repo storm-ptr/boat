@@ -13,10 +13,10 @@ constexpr auto is_postgres = has("postgres");
 constexpr auto is_sqlite = has("sqlite");
 
 constexpr auto geo = overloaded{
-    [](db::column const& col) { return has_coord_sys(col); },
+    [](db::column const& col) { return col.crs.has_value(); },
     [](range_of<db::column> auto&& cols, std::string_view column_name) {
         return std::ranges::any_of(cols, [&](auto& col) {
-            return has_coord_sys(col) && col.column_name == column_name;
+            return col.crs && col.column_name == column_name;
         });
     }};
 

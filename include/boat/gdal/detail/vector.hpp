@@ -5,7 +5,6 @@
 
 #include <boat/db/rowset.hpp>
 #include <boat/gdal/detail/fields/fields.hpp>
-#include <functional>
 #include <stop_token>
 
 namespace boat::gdal {
@@ -36,8 +35,10 @@ inline db::table get_table(OGRLayerH lyr)
 inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
 {
     OGRLayerH ret = 0;
-    for (auto& col : tbl.columns | std::views::filter(db::has_coord_sys)) {
-        auto crs = make_srs(col.crs);
+    for (auto& col : tbl.columns) {
+        if (!col.crs)
+            continue;
+        auto crs = make_srs(*col.crs);
         auto fld = unique_ptr<OGRGeomFieldDefnHS, OGR_GFld_Destroy>{
             OGR_GFld_Create(col.column_name.data(), wkbUnknown)};
         OGR_GFld_SetSpatialRef(fld.get(), crs.get());
@@ -58,8 +59,9 @@ inline OGRLayerH add_table(GDALDatasetH ds, db::table const& tbl)
         }
     }
     boat::check(!!ret, "no geometry");
-    for (auto& col :
-         tbl.columns | std::views::filter(std::not_fn(db::has_coord_sys))) {
+    for (auto& col : tbl.columns) {
+        if (col.crs)
+            continue;
         auto fld = unique_ptr<void, OGR_Fld_Destroy>{
             OGR_Fld_Create(col.column_name.data(), fields::to_type(col.kind))};
         check(OGR_L_CreateField(ret, fld.get(), 1));

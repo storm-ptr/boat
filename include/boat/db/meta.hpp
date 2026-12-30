@@ -5,6 +5,7 @@
 
 #include <boat/geometry/model.hpp>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,7 +31,7 @@ struct column {
     std::string type_name;  ///< Lowercase.
     int length;
     int srid;
-    geometry::spatial_reference crs;
+    std::optional<geometry::spatial_reference> crs;
 };
 
 column const& find(range_of<column> auto&& cols, std::string_view column_name)
@@ -38,12 +39,6 @@ column const& find(range_of<column> auto&& cols, std::string_view column_name)
     auto it = std::ranges::find(cols, column_name, &column::column_name);
     check(it != cols.end(), column_name);
     return *it;
-}
-
-inline bool has_coord_sys(column const& col)
-{
-    auto& crs = col.crs;
-    return crs.epsg > 0 || !crs.proj4.empty() || !crs.wkt.empty();
 }
 
 struct index_key {

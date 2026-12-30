@@ -33,7 +33,7 @@ std::optional<point> any_lonlat(leaf const& l, std::stop_token tok)
         std::ranges::find(tbl.columns, col, &boat::db::column::column_name);
     if (it == tbl.columns.end() || tok.stop_requested())
         return {};
-    auto tf = geo::make<geo::srs::transformation<>>(it->crs);
+    auto tf = geo::make<geo::srs::transformation<>>(it->crs.value());
     auto rs =
         cat->select(tbl, boat::db::page{.select_list = {col}, .limit = 1}, tok);
     if (rs.empty() || !std::holds_alternative<boat::blob>(rs.value()))

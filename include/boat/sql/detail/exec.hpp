@@ -50,13 +50,13 @@ inline db::table migrate(db::command& cmd, db::table const& tbl)
         .index_keys{tbl.index_keys}};
     for (auto& in : tbl.columns) {
         auto out = adaptors::make(tbl.dbms, in)->migrate(ret.dbms);
-        if (auto epsg = out.crs.epsg)
+        if (out.crs)
             out.srid = db::get<int>(
-                cmd.exec(dialects::find(ret.dbms).srid(epsg)).value());
+                cmd.exec(dialects::find(ret.dbms).srid(out.crs->epsg)).value());
         ret.columns.push_back(std::move(out));
     }
     for (auto& col : ret.columns) {
-        if (!has_coord_sys(col))
+        if (!col.crs)
             continue;
         if (std::ranges::any_of(indices(ret), [&](auto idx) {
                 return idx.front().column_name == col.column_name;

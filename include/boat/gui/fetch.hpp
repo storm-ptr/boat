@@ -35,7 +35,7 @@ inline std::generator<variant> vectors(layer_query const& q)
             rq.select_list.push_back(c.column_name);
     rq.select_list.push_back(col);
     auto& fld = db::find(tbl.columns, col);
-    auto tf = geo::make<geo::srs::transformation<>>(fld.crs);
+    auto tf = geo::make<geo::srs::transformation<>>(fld.crs.value());
     auto xy2ll = geo::transform(geo::backward(tf));
     auto seen = feature_rows{};
     auto done = bgi::rtree<geo::cartesian::box, bgi::rstar<4>>{};

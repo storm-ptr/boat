@@ -57,6 +57,8 @@ inline void check(boat::db::catalog& cat)
     auto tbl = get_table();
     cat.drop(tbl.schema_name, tbl.table_name);
     tbl = cat.create(tbl);
+    BOOST_CHECK(!db::find(tbl.columns, "id").crs);
+    BOOST_CHECK_EQUAL(db::find(tbl.columns, "geom").crs.value().epsg, 4326);
     std::cout << tbl;
     cat.insert(tbl, db::to_rowset(objs));
 

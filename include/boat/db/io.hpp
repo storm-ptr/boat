@@ -43,7 +43,7 @@ auto& operator<<(ostream auto& out, table const& in)
     for (auto idx : indices(in)) {
         auto key = std::ranges::begin(idx);
         auto spatial = std::ranges::any_of(in.columns, [&](auto& col) {
-            return has_coord_sys(col) && col.column_name == key->column_name;
+            return col.crs && col.column_name == key->column_name;
         });
         rs.columns.push_back(concat(
             key->partial   ? "part:"
