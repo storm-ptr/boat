@@ -23,6 +23,8 @@ QString save_file(
     QString const& path,
     QString* selected)
 {
+    using enum QFileDialog::Option;
+    auto opts = DontConfirmOverwrite | DontUseNativeDialog;
     return QFileDialog::getSaveFileName(
-        parent, {}, path, filter, selected, QFileDialog::DontUseNativeDialog);
+        parent, {}, path, filter, selected, opts);
 }

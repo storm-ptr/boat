@@ -20,59 +20,48 @@ BOOST_AUTO_TEST_CASE(db)
 struct key {
     int n;
     friend bool operator==(key, key) = default;
+    friend void read(boat::db::variant const& v, key& k) { read(v, k.n); }
+    friend void write(boat::db::variant& v, key k) { write(v, k.n); }
 };
 
 template <>
 struct boat::db::kind<key> : boat::db::kind<int> {};
 
-void read(boat::db::variant const& v, key& k)
-{
-    BOOST_CHECK(v.has_value());
-    read(v, k.n);
-}
-
-void write(boat::db::variant& v, key k)
-{
-    write(v, k.n);
-}
-
-struct point {
-    double x;
-    double y;
-    friend bool operator==(point, point) = default;
+struct node {
+    key id;
+    double weight;
+    friend bool operator==(node, node) = default;
 };
 
 struct edge {
     std::optional<key> id;
-    std::optional<point> from;
-    point to;
+    std::optional<node> from;
+    node to;
     friend bool operator==(edge const&, edge const&) = default;
 };
 
 BOOST_AUTO_TEST_CASE(db_nested)
 {
     using namespace boat::db;
-    auto names = {"id", "from_x", "from_y", "to_x", "to_y"};
+    auto names = {"id", "from_id", "from_weight", "to_id", "to_weight"};
     auto cols = to_table<edge>().columns;
     BOOST_CHECK(std::ranges::equal(cols, names, {}, &column::column_name));
     auto rs = to_rowset(std::vector<edge>{});
     BOOST_CHECK(std::ranges::equal(rs.columns, names));
-    auto src =
-        std::array{edge{{}, point{0, 3}, {4, 5}}, edge{key{2}, {}, {6, 7}}};
+    auto src = std::array{
+        edge{{}, node{{0}, 3}, {{4}, 5}}, edge{key{2}, {}, {{6}, 7}}};
     rs = to_rowset(src);
-    BOOST_REQUIRE((rs.rows.at(1) == row{2, null{}, null{}, 6., 7.}));
+    BOOST_REQUIRE((rs.rows.at(1) == row{2, null{}, null{}, 6, 7.}));
     auto edges = rs | view<edge>;
     BOOST_CHECK(std::ranges::equal(edges, src));
     rs.rows[0][2].reset();
     rs.rows[1][2] = 5.;
-    BOOST_CHECK(edges[0].from == point{});
-    BOOST_CHECK((edges[1].from == point{0, 5}));
-    rs.rows[0].emplace_back();
+    BOOST_CHECK(edges[0].from == node{});
+    BOOST_CHECK((edges[1].from == node{{0}, 5}));
+    rs.rows = {row(6), row(2), row(1, boat::blob{})};
     BOOST_CHECK_THROW(edges[0], std::runtime_error);
-    rs.rows[0].resize(2);
-    BOOST_CHECK_THROW(edges[0], std::runtime_error);
-    rs.rows[0][0] = boat::blob{};
-    BOOST_CHECK_THROW(edges[0], std::bad_variant_access);
+    BOOST_CHECK_THROW(edges[1], std::runtime_error);
+    BOOST_CHECK_THROW(edges[2], std::bad_variant_access);
 }
 
 BOOST_AUTO_TEST_CASE(db_query_identifier)

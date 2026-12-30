@@ -18,9 +18,8 @@ namespace geo = boat::geometry;
 void map_view::save_png()
 try {
     auto path = save_file(this, "PNG (*.png)");
-    if (path.isEmpty())
+    if (!ensure_extension(this, path, "png"))
         return;
-    ensure_extension(path, "png");
     auto [v, ext] = view();
     auto crs = geo::ortho(v.center);
     auto mat = geo::affine(ext, v.center, crs, v.resolution);
@@ -40,9 +39,8 @@ catch (std::exception const& e) {
 void map_view::save_geojson(variant const& geom, db::rowset const* attrs)
 try {
     auto path = save_file(this, "GeoJSON (*.geojson)");
-    if (path.isEmpty())
+    if (!ensure_extension(this, path, "geojson"))
         return;
-    ensure_extension(path, "geojson");
     auto tbl = db::table{.table_name = attrs ? "selection" : "ruler"};
     auto rs = attrs ? *attrs : db::rowset{{"geometry"}, {{db::null{}}}};
     auto& row = rs.rows.front();

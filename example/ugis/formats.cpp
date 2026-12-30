@@ -1,6 +1,7 @@
 // Andrew Naplavkov
 
 #include "formats.h"
+#include <QFileInfo>
 #include <QStringList>
 #include <boat/gdal/drivers.hpp>
 #include <map>
@@ -25,10 +26,11 @@ std::optional<layer_file> select_layer_file(QWidget* parent, bool raster)
     auto selected = QString{};
     auto path = save_file(parent, filters.join(";;"), {}, &selected);
     auto it = formats.find(selected);
-    if (path.isEmpty() || it == formats.end())
+    if (it == formats.end())
         return {};
     auto& drv = it->second;
-    ensure_extension(path, QString::fromStdString(drv.extensions));
+    if (!ensure_extension(parent, path, QString::fromStdString(drv.extensions)))
+        return {};
     return layer_file{std::move(path), QString::fromStdString(drv.short_name)};
 }
 
@@ -44,11 +46,15 @@ QString open_filter()
     return list.join(";;");
 }
 
-void ensure_extension(QString& path, QString const& extensions)
+bool ensure_extension(QWidget* parent, QString& path, QString const& extensions)
 {
+    if (path.isEmpty())
+        return false;
     auto exts = extensions.split(' ');
-    for (auto& ext : exts)
-        if (path.endsWith('.' + ext, Qt::CaseInsensitive))
-            return;
-    path += '.' + exts[0];
+    if (std::ranges::none_of(exts, [&](auto& ext) {
+            return path.endsWith('.' + ext, Qt::CaseInsensitive);
+        }))
+        path += '.' + exts[0];
+    return !QFileInfo::exists(path) ||
+           confirm(parent, "overwrite " + path + "?");
 }

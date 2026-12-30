@@ -46,9 +46,8 @@ void tree_view::add_style_actions(
 void tree_view::save_scene()
 {
     auto path = save_file(this, scene_filter, scene_path_);
-    if (path.isEmpty())
+    if (!ensure_extension(this, path, "ugis"))
         return;
-    ensure_extension(path, "ugis");
     auto scene = model_.get_scene();
     scene.view = map_.view().view;
     if (write_scene(path, scene))

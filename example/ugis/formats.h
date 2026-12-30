@@ -17,6 +17,6 @@ struct layer_file {
 
 std::optional<layer_file> select_layer_file(QWidget*, bool raster);
 QString open_filter();
-void ensure_extension(QString& path, QString const& extensions);
+bool ensure_extension(QWidget*, QString& path, QString const& extensions);
 
 #endif  // FORMATS_H

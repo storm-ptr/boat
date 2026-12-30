@@ -11,7 +11,7 @@
 /test/**/*.obj
 /test/**/run
 /test/**/run.exe
-/test/drop.gdal_*
+/test/drop.*
 /test/gui/*/drop.*.png
 /test/gui/qt/.qmake.stash
 /test/gui/qt/Makefile
