@@ -6,6 +6,7 @@
 #include <QInputDialog>
 #include <QMenu>
 #include <boat/geometry/utility.hpp>
+#include <boost/geometry/algorithms/covered_by.hpp>
 #include <boost/geometry/algorithms/equals.hpp>
 #include <boost/geometry/io/wkt/write.hpp>
 #include <limits>
@@ -121,7 +122,8 @@ void map_view::contextMenuEvent(QContextMenuEvent* event)
     if (p && (ls || std::get_if<point>(v)))
         edit("append ruler point", append, *p);
     if (ls && ls->size() >= 3) {
-        if (n > 1 && std::get_if<polygon>(&ruler_[n - 2]))
+        auto pg = n > 1 ? std::get_if<polygon>(&ruler_[n - 2]) : nullptr;
+        if (pg && boost::geometry::covered_by(*ls, *pg))
             edit("close ruler as hole", close_ring, true);
         edit("close ruler as polygon", close_ring, false);
     }
