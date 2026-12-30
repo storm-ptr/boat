@@ -5,6 +5,8 @@
 
 #include <boat/blob.hpp>
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 namespace boat::db {
 
@@ -19,8 +21,6 @@ struct variant : variant_base {
     void reset() { emplace<null>(); }
 };
 
-/// NULL becomes T{}.
-/// @throws std::bad_variant_access if the stored type is incompatible.
 template <std::convertible_to<variant_base> T>
 void read(variant const& in, T& out)
 {
@@ -31,9 +31,23 @@ void read(variant const& in, T& out)
     std::visit(vis, in);
 }
 
+template <class T>
+void read(variant const& in, std::optional<T>& out)
+    requires requires { read(in, out.emplace()); }
+{
+    in ? read(in, out.emplace()) : out.reset();
+}
+
 void write(variant& out, std::convertible_to<variant_base> auto const& in)
 {
     out = static_cast<variant>(in);
+}
+
+template <class T>
+void write(variant& out, std::optional<T> const& in)
+    requires requires { write(out, *in); }
+{
+    in ? write(out, *in) : out.reset();
 }
 
 template <class T>
@@ -56,6 +70,13 @@ variant to_variant(auto const& val)
 template <class>
 struct kind;
 
+template <class T>
+concept scalar = requires(T val, variant var) {
+    kind<T>::value;
+    read(std::as_const(var), val);
+    write(var, std::as_const(val));
+};
+
 template <std::integral T>
 struct kind<T> {
     static constexpr auto value = "int";
@@ -75,6 +96,9 @@ template <>
 struct kind<blob> {
     static constexpr auto value = "blob";
 };
+
+template <scalar T>
+struct kind<std::optional<T>> : kind<T> {};
 
 }  // namespace boat::db
 

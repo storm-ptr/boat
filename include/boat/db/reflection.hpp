@@ -9,16 +9,17 @@
 
 namespace boat::db {
 
+/// Joins nested field names with underscores.
 template <class T>
 table to_table()
 {
     auto ret = table{.table_name{
         boost::typeindex::ctti_type_index::type_id<T>().pretty_name()}};
     ret.table_name.erase(0, ret.table_name.find_last_of(' ') + 1);
-    detail::for_each_column<T>([&]<class U>(auto name, std::type_identity<U>) {
+    detail::for_each_column<T>([&](auto name, auto kind_) {
         auto& col = ret.columns.emplace_back();
-        col.kind = kind<U>::value;
         col.column_name = std::move(name);
+        col.kind = kind_;
         if (col.kind == kind<geometry::geographic::variant>::value)
             col.crs.epsg = 4326;
     });

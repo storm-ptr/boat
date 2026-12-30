@@ -4,6 +4,7 @@
 #define BOAT_DB_ROWSET_HPP
 
 #include <boat/db/adapted/adapted.hpp>
+#include <boat/detail/string.hpp>
 #include <boost/pfr/core.hpp>
 #include <boost/pfr/core_name.hpp>
 #include <vector>
@@ -19,54 +20,72 @@ struct rowset {
     bool empty() const { return rows.empty(); }
     auto begin() const { return rows.begin(); }
     auto end() const { return rows.end(); }
-
-    /// First cell; throws std::out_of_range when absent.
     variant const& value() const { return rows.at(0).at(0); }
 };
 
 namespace detail {
 
-template <class T>
-concept nested = std::is_aggregate_v<T> && !requires { kind<T>::value; } &&
-                 !requires(variant& var, T& v) { read(var, v); } &&
-                 !requires(variant& var, T& v) { write(var, v); };
-
 template <class T, size_t I = 0>
-void for_each_column(auto&& fn, std::string const& prefix = {})
+void for_each_column(auto&& fn, std::string const& name = {})
 {
-    if constexpr (I < boost::pfr::tuple_size_v<T>) {
-        using U = boost::pfr::tuple_element_t<I, T>;
-        auto name = prefix;
-        name += boost::pfr::get_name<I, T>();
-        if constexpr (nested<U>)
-            for_each_column<U>(fn, name + '_');
-        else
-            fn(std::move(name), std::type_identity<U>{});
-        for_each_column<T, I + 1>(fn, prefix);
+    if constexpr (scalar<T>)
+        fn(name, db::kind<T>::value);
+    else if constexpr (specialized<T, std::optional>)
+        for_each_column<typename T::value_type>(fn, name);
+    else if constexpr (I < boost::pfr::tuple_size_v<T>) {
+        for_each_column<boost::pfr::tuple_element_t<I, T>>(
+            fn,
+            concat(
+                name, (name.empty() ? "" : "_"), boost::pfr::get_name<I, T>()));
+        for_each_column<T, I + 1>(fn, name);
     }
 }
 
 template <class T>
-void for_each_field(T& v, auto&& fn)
+bool read_row(auto& it, auto end, T& out)
 {
-    if constexpr (nested<std::remove_cv_t<T>>)
+    if constexpr (scalar<T>) {
+        check(it != end, "out of fields");
+        variant const& var = *it;
+        read(var, out);
+        auto ret = var.has_value();
+        ++it;
+        return ret;
+    }
+    else if constexpr (specialized<T, std::optional>) {
+        if (!read_row(it, end, out.emplace()))
+            out.reset();
+        return out.has_value();
+    }
+    else {
+        auto ret = false;
         boost::pfr::for_each_field(
-            v, [&](auto& field) { for_each_field(field, fn); });
-    else
-        fn(v);
+            out, [&](auto& v) { ret |= read_row(it, end, v); });
+        return ret;
+    }
+}
+
+template <class T, size_t I = 0>
+void write_row(T const* in, row& out)
+{
+    if constexpr (scalar<T>)
+        out.push_back(in ? to_variant(*in) : variant{});
+    else if constexpr (specialized<T, std::optional>)
+        write_row(in && *in ? &**in : nullptr, out);
+    else if constexpr (I < boost::pfr::tuple_size_v<T>) {
+        write_row(in ? &boost::pfr::get<I>(*in) : nullptr, out);
+        write_row<T, I + 1>(in, out);
+    }
 }
 
 }  // namespace detail
 
-/// Columns must match the field count and order; scalars need one column.
+/// An optional is empty if all its columns are NULL.
 template <class T>
 constexpr auto view = std::views::transform([](range_of<variant> auto&& r) {
     T ret;
     auto it = std::ranges::begin(r);
-    detail::for_each_field(ret, [&](auto& v) {
-        check(it != std::ranges::end(r), "out of fields");
-        read(*it++, v);
-    });
+    detail::read_row(it, std::ranges::end(r), ret);
     check(it == std::ranges::end(r), "out of fields");
     return ret;
 });
@@ -76,12 +95,9 @@ rowset to_rowset(std::ranges::input_range auto&& r)
 {
     auto ret = rowset{};
     detail::for_each_column<std::ranges::range_value_t<decltype(r)>>(
-        [&](auto name, auto) { ret.columns.push_back(std::move(name)); });
-    for (auto&& item : r) {
-        auto& row = ret.rows.emplace_back();
-        detail::for_each_field(
-            item, [&](auto& v) { write(row.emplace_back(), v); });
-    }
+        [&](auto& name, auto) { ret.columns.push_back(name); });
+    for (auto&& v : r)
+        detail::write_row(&v, ret.rows.emplace_back());
     return ret;
 }
 
